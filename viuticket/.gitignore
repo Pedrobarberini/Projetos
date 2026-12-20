@@ -19,3 +19,6 @@ scratch/
 shared/
 library-files/
 wrangler.release.json
+.secret.local
+.runtimeconfig.json
+.firebaserc.*

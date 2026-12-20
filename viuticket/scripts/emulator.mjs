@@ -1,12 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
-import { seats, media } from "../catalog.js";
+import { seats, media } from "../functions/catalog.js";
 import config from "../wrangler.json" with { type: "json" };
 
-export async function emulate({ persistent = false, origins = [] } = {}) {
+export async function emulate({
+  persistent = false,
+  origins = [],
+  storageKey,
+} = {}) {
   const bundle = await build({
-    entryPoints: [config.main],
+    entryPoints: [storageKey ? config.main : "api/local.js"],
     bundle: true,
     format: "esm",
     write: false,
@@ -21,7 +25,9 @@ export async function emulate({ persistent = false, origins = [] } = {}) {
       cf: false,
       d1Databases: ["DB"],
       r2Buckets: ["MEDIA"],
-      bindings: { ALLOWED_ORIGINS: origins.join(",") },
+      bindings: storageKey
+        ? { VIUTICKET_STORAGE_KEY: storageKey }
+        : { ALLOWED_ORIGINS: origins.join(",") },
     }),
     resourcePersistencePath: persistent ? ".wrangler/dev" : undefined,
   });

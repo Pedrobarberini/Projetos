@@ -16,40 +16,45 @@ pnpm test
 pnpm start
 ```
 
-Abra http://localhost:3000. O comando compila a interface, inicia o Worker em Miniflare e inicializa D1 e R2 em `.wrangler/dev`. A API fica em `/api`. Os testes usam armazenamento isolado. Para testar uma disputa, abra dois perfis de navegador e tente confirmar a mesma cadeira.
+Abra http://localhost:3000. Para desenvolvimento rápido, `pnpm start` executa a lógica da API e o armazenamento no mesmo processo do Miniflare. Os dados de D1 e R2 ficam em `.wrangler/dev`. Para testar uma disputa, abra dois perfis de navegador e tente confirmar a mesma cadeira.
+
+Para testar a integração completa, execute `pnpm run test:firebase`. O teste usa o projeto fictício `demo-viuticket`, os emuladores de Hosting e Functions nas portas 5010 e 5011 e uma instância temporária do Worker com D1 e R2. A chave aleatória do teste fica em `functions/.secret.local` até o encerramento. Se esse arquivo já existir, o teste para antes de sobrescrevê-lo. O teste confere o acesso à planta e à foto, o preço calculado no servidor, a disputa pela mesma cadeira, a repetição de um pedido e o isolamento do histórico entre sessões.
 
 ## Dados
 
 | Componente | Função |
 | --- | --- |
-| Firebase Hosting | Entrega a página, os estilos, scripts, fontes e uma imagem de reserva a partir de `dist/`. |
-| Cloudflare Worker | Valida as entradas, calcula o total em centavos e atende a API. |
+| Firebase Hosting | Entrega os arquivos de `dist/` e encaminha `/api/**` para a função `viuticketApi`. |
+| Cloud Functions for Firebase | Executa a API em Node.js 24 na região `us-central1`. Valida as entradas e a sessão, calcula o total em centavos e determina o prazo das reservas. |
+| Cloudflare Worker | Recebe somente operações específicas de armazenamento autenticadas por uma chave compartilhada com a função. |
 | D1 | Guarda os pedidos e os lugares temporariamente ocupados. O lote atômico e a chave única por evento e cadeira impedem confirmações simultâneas. |
 | R2 | Guarda a planta em JSON e a imagem do palco. O Worker só expõe esses dois objetos do bucket. |
 | Navegador | Armazena o identificador aleatório da sessão no modo conectado. O D1 recebe apenas seu hash. |
 
-A fonte da planta é `catalog.js`. Para atualizar a arquitetura do local, ajuste as coordenadas e a elevação usada pela câmera em `main.js`. Atualize a versão das chaves de mídia em `catalog.js` quando substituir os objetos publicados.
+A fonte da planta é `functions/catalog.js`. Para atualizar a arquitetura do local, ajuste as coordenadas nesse catálogo e a elevação usada pela câmera em `main.js`. Atualize a versão das chaves de mídia no catálogo quando substituir os objetos publicados.
+
+O site consulta `GET /api/layout`, `GET /api/stage` e `GET /api/availability`. A criação de pedidos em `POST /api/orders` e a consulta de histórico em `GET /api/orders` exigem o identificador de sessão no cabeçalho `Authorization`. O navegador só recebe seu próprio histórico. A função envia ao Worker o hash do identificador.
 
 O cliente envia até dez lugares por simulação. A API valida a modalidade e ignora o preço informado pelo navegador. Cada confirmação ocupa os lugares por 15 minutos. A consulta de disponibilidade ignora ocupações vencidas, e o próximo pedido limpa esses registros. O histórico permanece na tabela de pedidos e mostra até 50 registros da sessão. Limpar os dados do navegador remove o acesso ao histórico.
 
 ## Publicação
 
-Valide a compilação do Worker e da interface antes de publicar.
+Valide a compilação da interface, o carregamento da função e o pacote do Worker antes de publicar.
 
 ```sh
 pnpm run publicar --dry-run
 ```
 
-Em um terminal interativo, autentique as CLIs nas contas que receberão o projeto. Na Cloudflare, habilite o R2 e um endereço workers.dev na conta de destino. Verifique as condições de cobrança dos provedores antes de criar recursos.
+Em um terminal interativo, autentique as CLIs nas contas que receberão o projeto. O deploy de Cloud Functions de segunda geração exige o plano Blaze. A função usa de zero a três instâncias. Secret Manager, computação e tráfego podem gerar custos. Na Cloudflare, habilite o R2 e um endereço workers.dev na conta de destino. Verifique as condições de cobrança dos provedores antes de criar recursos.
 
 ```sh
-pnpm dlx firebase-tools@latest login
-pnpm dlx firebase-tools@latest projects:list
+pnpm dlx firebase-tools@16.0.1 login
+pnpm dlx firebase-tools@16.0.1 projects:list
 pnpm exec wrangler login
 pnpm exec wrangler whoami
 ```
 
-Em uma sessão remota, o Firebase também aceita `pnpm dlx firebase-tools@latest login --no-localhost`. Mantenha as credenciais e os códigos de login fora do Git e do chat.
+Em uma sessão remota, o Firebase também aceita `pnpm dlx firebase-tools@16.0.1 login --no-localhost`. Mantenha as credenciais e os códigos de login fora do Git e do chat.
 
 Na primeira publicação, use um projeto Firebase dedicado à ViuTicket. Se os recursos da Cloudflare ainda não existirem, crie-os uma vez na conta de destino e anote o UUID do D1.
 
@@ -58,13 +63,21 @@ pnpm exec wrangler d1 create vibra-ingressos --no-update-config
 pnpm exec wrangler r2 bucket create vibra-ingressos-media
 ```
 
-Substitua os dois argumentos abaixo pelo ID do projeto Firebase e pelo UUID do D1. O comando atualiza o Worker `vibra-ingressos-api`, os objetos do bucket e o site padrão do projeto Firebase indicado. Confira os nomes para evitar substituir outra aplicação.
+Substitua os dois argumentos pelo ID do projeto Firebase e pelo UUID do D1. Confira os destinos antes de executar. O comando atualiza o Worker `viuticket-storage`, os objetos do bucket, a função `viuticketApi` e o site padrão do projeto Firebase indicado.
+
+Na primeira publicação, use `--init-storage` para gerar uma chave de 32 bytes. O script envia a chave por entrada padrão ao Secret Manager do Firebase em `VIUTICKET_STORAGE`, junto com o endereço do Worker, e à Cloudflare em `VIUTICKET_STORAGE_KEY`. A chave não entra no pacote do site. O Worker recusa chamadas sem a chave e o script evita substituir uma chave existente no Worker.
+
+```sh
+pnpm run publicar ID_DO_FIREBASE UUID_DO_D1 --init-storage
+```
+
+Nas atualizações, preserve a chave.
 
 ```sh
 pnpm run publicar ID_DO_FIREBASE UUID_DO_D1
 ```
 
-O script aplica as migrações, envia a planta e a imagem para o R2 e publica o Worker. Consulta as três rotas de leitura antes de compilar a interface com a URL da API e publicar no Firebase Hosting. Se a verificação falhar, o Hosting anterior continua ativo. As mudanças já feitas na Cloudflare permanecem. O script configura CORS para os dois domínios padrão do Firebase.
+O script aplica as migrações, envia a planta e a imagem para o R2, publica o Worker e faz o deploy da função. Ele testa a disponibilidade, a planta e a foto na função antes de atualizar o Hosting e repete as consultas pelo site publicado. Uma falha interrompe as etapas seguintes. As mudanças já aplicadas permanecem. Os dois domínios padrão do Firebase estão habilitados em `functions/index.js`. Para usar um domínio próprio, inclua a origem HTTPS na lista permitida.
 
 ## Versão independente
 

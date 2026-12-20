@@ -1,67 +1,123 @@
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { build } from "vite";
 import config from "../wrangler.json" with { type: "json" };
-import { seats, media } from "../catalog.js";
+import { seats, media } from "../functions/catalog.js";
 
-const [project, dbId] = process.argv.slice(2);
+const [project, dbId, option, ...extra] = process.argv.slice(2);
 const dryRun = project === "--dry-run";
+const initialize = option === "--init-storage";
 if (
   !dryRun &&
   (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project || "") ||
-    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(dbId || ""))
+    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(dbId || "") ||
+    (option && !initialize) ||
+    extra.length)
 ) {
-  console.error("Uso: pnpm run publicar ID_DO_FIREBASE UUID_DO_D1");
+  console.error(
+    "Uso: pnpm run publicar ID_DO_FIREBASE UUID_DO_D1 [--init-storage]",
+  );
   process.exit(1);
 }
-const site = dryRun ? "vibra-exemplo" : project;
-const origins = [`https://${site}.web.app`, `https://${site}.firebaseapp.com`];
-const firebase = (...args) =>
+
+const configPath = "wrangler.release.json";
+function firebase(args, input) {
   execFileSync(
     "pnpm",
     [
       "dlx",
-      "firebase-tools@latest",
+      "firebase-tools@16.0.1",
       ...args,
       "--project",
-      site,
+      project,
       "--non-interactive",
     ],
-    { stdio: "inherit" },
+    { input, stdio: ["pipe", "inherit", "inherit"] },
   );
-const configPath = "wrangler.release.json";
-const cf = (...args) => {
+}
+function cf(args, input) {
   const output = execFileSync(
     "pnpm",
     ["exec", "wrangler", ...args, "--config", configPath],
     {
+      input,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: ["pipe", "pipe", "inherit"],
       env: { ...process.env, NO_COLOR: "1", WRANGLER_HIDE_BANNER: "true" },
     },
   );
-  console.log(output);
+  if (args[0] !== "secret") console.log(output);
   return output;
-};
+}
+const firebaseSecret = "VIUTICKET_STORAGE";
+const workerSecret = "VIUTICKET_STORAGE_KEY";
+function configureStorage(url) {
+  const secrets = JSON.parse(cf(["secret", "list", "--format", "json"]));
+  const exists = secrets.some((secret) => secret.name === workerSecret);
+  if (exists && initialize)
+    throw new Error("O Worker já tem uma chave. Publique sem --init-storage.");
+  if (!exists && !initialize)
+    throw new Error(
+      "Falta a chave do Worker. Confira a conta e a configuração inicial.",
+    );
+  if (!initialize) return;
+  const key = randomBytes(32).toString("hex");
+  firebase(
+    [
+      "functions:secrets:set",
+      firebaseSecret,
+      "--format",
+      "json",
+      "--data-file",
+      "-",
+    ],
+    JSON.stringify({ url, key }),
+  );
+  cf(["secret", "put", workerSecret], key);
+}
+
+async function checkApi(base) {
+  for (const [path, type] of [
+    ["availability", "application/json"],
+    ["layout", "application/json"],
+    ["stage", "image/jpeg"],
+  ]) {
+    const res = await fetch(base + "/api/" + path, {
+      headers: { Origin: "https://" + project + ".web.app" },
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok || !res.headers.get("Content-Type")?.includes(type))
+      throw new Error("Falha em " + path + " (HTTP " + res.status + ").");
+    if (type === "application/json" && !Array.isArray(await res.json()))
+      throw new Error("Resposta inválida em " + path);
+    if (type === "image/jpeg" && !(await res.arrayBuffer()).byteLength)
+      throw new Error("Foto indisponível.");
+  }
+}
+
 mkdirSync(".wrangler", { recursive: true });
-config.vars = { ALLOWED_ORIGINS: origins.join(",") };
 config.d1_databases[0].database_id = dryRun
   ? "00000000-0000-0000-0000-000000000000"
   : dbId;
 writeFileSync(configPath, JSON.stringify(config, null, 2));
 const layoutFile = ".wrangler/layout.json";
 writeFileSync(layoutFile, JSON.stringify(seats));
-let url = "https://vibra.example.invalid";
+process.env.VITE_API_URL = "/api";
+await build({ build: { outDir: dryRun ? ".wrangler/test-site" : "dist" } });
 if (dryRun) {
-  cf("deploy", "--dry-run");
+  await import("../functions/index.js");
+  cf(["deploy", "--dry-run"]);
 } else {
-  firebase("hosting:sites:list");
-  cf("d1", "migrations", "apply", "DB", "--remote");
+  firebase(["hosting:sites:list"]);
+  if (!initialize) firebase(["functions:secrets:get", firebaseSecret]);
+  cf(["d1", "migrations", "apply", "DB", "--remote"]);
   for (const [file, obj] of [
     [layoutFile, media.layout],
     ["show.jpg", media.stage],
   ]) {
-    cf(
+    cf([
       "r2",
       "object",
       "put",
@@ -71,33 +127,18 @@ if (dryRun) {
       file,
       "--content-type",
       obj.type,
-    );
+    ]);
   }
-  const output = cf("deploy");
-  url = output.match(
-    /https:\/\/vibra-ingressos-api\.[a-z0-9-]+\.workers\.dev\b/i,
+  const output = cf(["deploy"]);
+  const url = output.match(
+    /https:\/\/viuticket-storage\.[a-z0-9-]+\.workers\.dev\b/i,
   )?.[0];
-  if (!url)
-    throw new Error("Endereço workers.dev não encontrado. Hosting preservado.");
-  for (const [path, type] of [
-    ["availability", "application/json"],
-    ["layout", "application/json"],
-    ["stage", "image/jpeg"],
-  ]) {
-    const res = await fetch(url + "/api/" + path, {
-      headers: { Origin: origins[0] },
-      signal: AbortSignal.timeout(15000),
-    });
-    if (
-      !res.ok ||
-      res.headers.get("Access-Control-Allow-Origin") !== origins[0] ||
-      !res.headers.get("Content-Type")?.includes(type)
-    )
-      throw new Error("Falha na rota " + path + ". Hosting preservado.");
-    if (type === "application/json" && !Array.isArray(await res.json()))
-      throw new Error("Resposta inválida em " + path);
-  }
+  if (!url) throw new Error("Endereço workers.dev não encontrado.");
+  configureStorage(url);
+  firebase(["deploy", "--only", "functions:viuticket"]);
+  await checkApi(
+    "https://us-central1-" + project + ".cloudfunctions.net/viuticketApi",
+  );
+  firebase(["deploy", "--only", "hosting"]);
+  await checkApi("https://" + project + ".web.app");
 }
-process.env.VITE_API_URL = url + "/api";
-await build({ build: { outDir: dryRun ? ".wrangler/test-site" : "dist" } });
-if (!dryRun) firebase("deploy", "--only", "hosting");

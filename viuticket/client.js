@@ -1,4 +1,4 @@
-import { seats } from "./catalog.js";
+import { seats } from "./functions/catalog.js";
 export const api = import.meta.env?.VITE_API_URL?.replace(/\/$/, "");
 function session() {
   const key = "vibra.session." + api;
@@ -31,7 +31,7 @@ export const historyForSession = () => request("orders");
 export const reserve = (payload) => request("orders", payload);
 export async function layout() {
   const data = await request("layout");
-  // A numeração e o setor devem corresponder à versão publicada no Worker.
+  // A numeração e o setor devem corresponder à versão publicada pela API.
   if (
     !Array.isArray(data) ||
     data.length !== seats.length ||

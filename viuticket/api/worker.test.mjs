@@ -2,7 +2,7 @@ import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { emulate } from "../scripts/emulator.mjs";
-import { seats, blocked } from "../catalog.js";
+import { seats, blocked } from "../functions/catalog.js";
 
 let mf;
 const origin = "https://vibra-example.web.app";

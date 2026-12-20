@@ -47,7 +47,7 @@ import {
   seats as demoSeats,
   maxSeats,
   holdMinutes,
-} from "./catalog.js";
+} from "./functions/catalog.js";
 import {
   api,
   layout,
