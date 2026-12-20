@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="estreia">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0C1120" />
+    <title>ViuTicket • Ingressos</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script>
+      // Aplica a preferência antes da primeira pintura.
+      try {
+        if (localStorage.getItem("viuticket.theme") === "jade") {
+          document.documentElement.dataset.theme = "jade";
+        }
+      } catch {
+        // O tema padrão também funciona com armazenamento bloqueado.
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Principal">
+        <button class="logo" id="brand" aria-label="ViuTicket • Eventos">
+          <svg
+            aria-hidden="true"
+            xmlns="http://www.w3.org/2000/svg"
+            width="600"
+            height="114"
+            viewBox="0 0 600 114"
+          >
+            <g transform="translate(5 2) scale(1)">
+              <g transform="translate(2 2)" fill="var(--accent)">
+                <path
+                  transform="rotate(-11 60 53)"
+                  d="M2 28Q2 13 17 13H103Q118 13 118 28V40C101 40 101 66 118 66V78Q118 93 103 93H17Q2 93 2 78V66C19 66 19 40 2 40Z M24 26H41.5L60 64L78.5 26H96L73 73Q70 80 63.5 80H50.5Z M68.5 33.5A8.5 8.5 0 1 1 51.5 33.5A8.5 8.5 0 1 1 68.5 33.5Z"
+                  fill-rule="evenodd"
+                />
+              </g>
+              <g fill="var(--text)" transform="translate(144 16)">
+                <path
+                  fill-rule="evenodd"
+                  d="M0 2 H16 L35 58 L54 2 H70 L46.5 68 Q44 76 36 76 H26 L0 2 Z"
+                  transform="translate(0,0)"
+                />
+                <path
+                  fill-rule="evenodd"
+                  d="M1.5 22 H15.5 V76 H1.5Z M8.5 0 a8.5 8.5 0 1 1 -.01 0Z"
+                  transform="translate(74,0)"
+                />
+                <path
+                  fill-rule="evenodd"
+                  d="M0 22H14V51Q14 65 26 65Q39 65 39 50V22H53V76H39.5V69C36 74 30 77.4 22 77.4C8 77.4 0 68 0 53Z"
+                  transform="translate(98,0)"
+                />
+                <path
+                  fill-rule="evenodd"
+                  d="M0 2 H60 V15 H37.5 V76 H22.5 V15 H0Z"
+                  transform="translate(155,0)"
+                />
+                <path
+                  fill-rule="evenodd"
+                  d="M1.5 22 H15.5 V76 H1.5Z M8.5 0 a8.5 8.5 0 1 1 -.01 0Z"
+                  transform="translate(219,0)"
+                />
+                <path
+                  fill-rule="evenodd"
+                  d="M54.3 37.2 L42.3 43C40.1 37.4 35.6 33.6 29 33.6C19.9 33.6 14.2 40.2 14.2 49C14.2 58.3 20 64.6 29 64.6C35.5 64.6 40.3 61.3 42.6 55.4L54.6 60.8C50.5 71.3 41 77.5 28.7 77.5C12.1 77.5 0 65.3 0 49C0 32.8 12.4 20.5 28.6 20.5C41.2 20.5 50.7 27.2 54.3 37.2Z"
+                  transform="translate(242,0)"
+                />
+                <path
+                  fill-rule="evenodd"
+                  d="M0 2 H14V44L34 22H51.5L29.7 45.8L53 76H35.6L20 55.4L14 62V76H0Z"
+                  transform="translate(302,0)"
+                />
+                <path
+                  fill-rule="evenodd"
+                  d="M54 53.5H14C15.7 62.2 21.4 66 29 66C35.6 66 40 63.2 42.6 59L53.3 65C48.3 73.3 40.5 77.5 28.7 77.5C11.4 77.5 0 65.2 0 49C0 32.7 12.2 20.5 28.2 20.5C44.4 20.5 54.5 32.7 54.5 48.2Q54.5 51.5 54 53.5ZM14 43.7H40.8C39.8 36.6 34.7 32 27.8 32C20.9 32 15.6 36.6 14 43.7Z"
+                  transform="translate(352,0)"
+                />
+                <path
+                  fill-rule="evenodd"
+                  d="M0 22H9V10L23 5V22H37.5V34.4H23V55.4Q23 64 31 64H37.5V76C35 76.7 31.3 77.1 28 77.1C15.5 77.1 9 69.8 9 57.3V34.4H0Z"
+                  transform="translate(409,0)"
+                />
+              </g>
+            </g>
+          </svg>
+        </button>
+        <button id="events">Eventos</button>
+        <button id="orders" aria-label="Meus ingressos">
+          <i data-lucide="ticket"></i><span>Meus ingressos</span>
+        </button>
+        <button id="help" aria-label="Ajuda">
+          <i data-lucide="circle-help"></i>
+        </button>
+        <button
+          id="theme"
+          type="button"
+          role="switch"
+          aria-label="Tema claro"
+          aria-checked="false"
+        >
+          <i data-lucide="moon" aria-hidden="true"></i>
+          <i data-lucide="sun" aria-hidden="true"></i>
+        </button>
+        <button id="profile" aria-label="Perfil">VT</button>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="photo"></div>
+        <div class="info">
+          <button id="back">
+            <i data-lucide="arrow-left"></i> Todos os eventos
+          </button>
+          <h1></h1>
+          <div id="meta"></div>
+        </div>
+      </section>
+      <div hidden id="status" role="status">
+        <span id="statusText">Consultando a bilheteria…</span
+        ><button id="retry" hidden>Tentar novamente</button>
+      </div>
+      <div class="grid">
+        <article>
+          <div class="bar">
+            <h2>Escolha seus lugares</h2>
+            <div class="tabs">
+              <button id="flat"><i data-lucide="grid-2x2"></i>Mapa 2D</button
+              ><button id="depth"><i data-lucide="box"></i>Visão 3D</button>
+            </div>
+          </div>
+          <div id="map">
+            <div id="plot"></div>
+            <div class="zoom">
+              <button id="plus" aria-label="Aumentar">+</button
+              ><button id="minus" aria-label="Diminuir">−</button
+              ><button id="reset" aria-label="Centralizar">
+                <i data-lucide="maximize"></i>
+              </button>
+            </div>
+          </div>
+          <div id="scene" hidden>
+            <canvas></canvas>
+            <div id="controls"></div>
+          </div>
+          <footer></footer>
+        </article>
+        <aside></aside>
+      </div>
+    </main>
+    <dialog>
+      <button id="close" aria-label="Fechar">×</button>
+      <section id="body"></section>
+    </dialog>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
