@@ -43,6 +43,26 @@ O site consulta `GET /api/layout`, `GET /api/stage` e `GET /api/availability`. A
 
 O cliente envia até dez lugares por simulação. A API valida a modalidade e ignora o preço informado pelo navegador. Cada confirmação ocupa os lugares por 15 minutos. A consulta de disponibilidade ignora ocupações vencidas, e o próximo pedido limpa esses registros. O histórico permanece na tabela de pedidos e mostra até 50 registros da sessão. Limpar os dados do navegador remove o acesso ao histórico.
 
+## GitHub Actions
+
+O [fluxo ViuTicket](https://github.com/Pedrobarberini/Projetos/actions/workflows/viuticket.yml) executa os testes em pull requests para a `main`, em envios para a `main` que alteram a ViuTicket e em execuções manuais. O pacote `viuticket-hosting` contém o site compilado e a configuração de demonstração. O fluxo guarda esse pacote por sete dias. Os testes de pull requests não recebem credenciais do Google.
+
+A publicação exige a revisão atual da `main`, os testes aprovados e duas variáveis de repositório. Ela envia somente a demonstração estática ao Hosting e compara o HTML e os arquivos referenciados com o pacote testado. A API integrada tem um processo separado, descrito abaixo. Para exigir aprovação humana antes de entrar na `main`, configure regras de proteção da branch no GitHub.
+
+### Conexão inicial com o Google
+
+No Google Cloud Shell, use a conta autorizada para administrar a ViuTicket e execute na raiz do repositório atualizado.
+
+```sh
+bash viuticket/scripts/configurar-actions.sh
+```
+
+O script procura o projeto salvo pela publicação da demonstração ou um único projeto ativo chamado ViuTicket. Se não encontrar nenhum, cria um projeto dedicado e publica a demonstração inicial. Também é possível informar o ID como argumento para selecionar o projeto. Use somente projetos exclusivos para a demonstração, com ID iniciado por `viuticket-`. O Hosting padrão desse projeto receberá as próximas publicações.
+
+A conexão usa Workload Identity Federation e uma conta de serviço com `roles/firebasehosting.admin`. A condição verifica os IDs numéricos do repositório e do proprietário, o arquivo do workflow, o evento e a branch. A autenticação usa tokens temporários. Mantenha chaves privadas e códigos de autenticação fora do repositório.
+
+Com o GitHub CLI autorizado para gerenciar variáveis e disparar workflows, o script registra os dois identificadores públicos e inicia a primeira execução. Se ele exibir instruções para o cadastro manual, salve `VIUTICKET_PROJECT_ID` e `VIUTICKET_PROJECT_NUMBER` nas [variáveis do Actions](https://github.com/Pedrobarberini/Projetos/settings/variables/actions). Abra o fluxo ViuTicket, escolha **Run workflow** e selecione `main`. Alterações no IAM do Google podem levar alguns minutos para entrar em vigor.
+
 ## Demonstração pública no Firebase Hosting
 
 Para publicar a interface com o mapa 2D e a vista 3D sem ativar o plano Blaze, use o [Google Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2FPedrobarberini%2FProjetos.git) com a conta Google que será proprietária do projeto. Autorize o Cloud Shell quando solicitado. A conta precisa poder criar projetos. Na raiz do repositório, entre na pasta `viuticket`.
