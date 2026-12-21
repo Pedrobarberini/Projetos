@@ -141,8 +141,26 @@
             </div>
           </div>
           <div id="scene" hidden>
-            <canvas></canvas>
-            <div id="controls"></div>
+            <div class="viewbar">
+              <div class="modes" role="group" aria-label="Ângulo de visão">
+                <button id="overall">Vista geral</button>
+                <button id="fromSeat">
+                  <i data-lucide="eye"></i>Da cadeira
+                </button>
+              </div>
+              <button
+                id="centerView"
+                title="Centralizar vista"
+                aria-label="Centralizar vista"
+              >
+                <i data-lucide="maximize"></i>
+              </button>
+            </div>
+            <canvas tabindex="0" aria-describedby="hint"></canvas>
+            <div class="sceneFoot">
+              <small id="hint"></small>
+              <div id="controls"></div>
+            </div>
           </div>
           <footer></footer>
         </article>

@@ -6,6 +6,12 @@ Demonstração de bilheteria com 240 lugares, seleção 2D e vista 3D estimada. 
 
 O primeiro acesso usa o tema escuro Estreia, mesmo em dispositivos configurados no modo claro. Use a chave de lua e sol no cabeçalho para alternar entre Estreia e o tema claro Jade. A preferência fica no navegador, em `viuticket.theme`, e vale para as abas abertas no mesmo endereço. Quando o armazenamento está bloqueado, a troca vale até recarregar a página.
 
+## Visão 3D
+
+Em **Vista geral**, toque para selecionar ou retirar uma poltrona. Arraste para girar e inclinar a planta. Em **Da cadeira**, a câmera fica na posição da poltrona atual. O minimapa indica a posição e o campo de visão. Use as setas para comparar as cadeiras do pedido ou, com o carrinho vazio, percorrer as disponíveis. O botão de centralização ou a tecla Home restaura a direção inicial. A miniatura no pedido abre a vista da cadeira diretamente.
+
+A cena usa uma malha tridimensional com teste de profundidade. Em dispositivos sem WebGL 2, o navegador renderiza a mesma geometria por software. O cenário e as medidas verticais são ilustrativos.
+
 ## Executar
 
 Use Node.js 24 e pnpm 11.25.0 na raiz do projeto.
@@ -31,7 +37,7 @@ Para testar a integração completa, execute `pnpm run test:firebase`. O teste u
 | R2 | Guarda a planta em JSON e a imagem do palco. O Worker só expõe esses dois objetos do bucket. |
 | Navegador | Armazena o identificador aleatório da sessão no modo conectado. O D1 recebe apenas seu hash. |
 
-A fonte da planta é `functions/catalog.js`. Para atualizar a arquitetura do local, ajuste as coordenadas nesse catálogo e a elevação usada pela câmera em `main.js`. Atualize a versão das chaves de mídia no catálogo quando substituir os objetos publicados.
+A fonte da planta é `functions/catalog.js`. A vista 3D usa as mesmas posições e a mesma curva do palco da planta 2D. A escala, a elevação estimada de 18 cm por fileira e a altura dos olhos de 1,23 m estão em `venue.js`. Atualize a versão das chaves de mídia no catálogo quando substituir os objetos publicados.
 
 O site consulta `GET /api/layout`, `GET /api/stage` e `GET /api/availability`. A criação de pedidos em `POST /api/orders` e a consulta de histórico em `GET /api/orders` exigem o identificador de sessão no cabeçalho `Authorization`. O navegador só recebe seu próprio histórico. A função envia ao Worker o hash do identificador.
 

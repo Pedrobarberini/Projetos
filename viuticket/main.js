@@ -17,7 +17,8 @@ import {
   Eye,
   Clock,
 } from "lucide";
-import { PerspectiveCamera, Vector3 } from "three";
+import { mapSeat, stagePath, clamp } from "./venue.js";
+import { createView } from "./venue-view.js";
 const $ = (s) => document.querySelector(s),
   icon = (n) => '<i data-lucide="' + n + '"></i>',
   icons = () =>
@@ -70,6 +71,7 @@ function applyTheme(theme) {
 applyTheme(root.dataset.theme);
 themeToggle.onclick = () => {
   applyTheme(root.dataset.theme === "jade" ? "estreia" : "jade");
+  updateVenue();
   try {
     localStorage.setItem("viuticket.theme", root.dataset.theme);
   } catch {
@@ -77,8 +79,10 @@ themeToggle.onclick = () => {
   }
 };
 window.addEventListener("storage", (event) => {
-  if (event.key === "viuticket.theme" || event.key === null)
+  if (event.key === "viuticket.theme" || event.key === null) {
     applyTheme(event.newValue);
+    updateVenue();
+  }
 });
 
 function readLocalOrders() {
@@ -120,7 +124,9 @@ let show = 0,
   historyList = api ? [] : readLocalOrders(),
   view = false,
   focus = 109,
+  overview = true,
   angle = 0,
+  tilt = 0,
   scale = 1,
   dx = 0,
   dy = 0;
@@ -154,12 +160,13 @@ function render() {
   $("#scene").hidden = !view;
   $("#flat").className = view ? "" : "active";
   $("#depth").className = view ? "active" : "";
+  $("#depth").setAttribute("aria-pressed", String(view));
+  $("#flat").setAttribute("aria-pressed", String(!view));
   $("#plot").innerHTML =
-    `<svg viewBox="0 0 800 478"><defs><linearGradient id="light" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".18"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><path d="M185 54 Q400 6 615 54 L655 99 H145Z" fill="url(#light)"/><path d="M185 54 Q400 6 615 54" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" fill="none" style="filter:drop-shadow(0 0 7px var(--accent))"/><g fill="var(--muted)" font-size="13" font-weight="700" text-anchor="middle"><text x="400" y="62" letter-spacing="5">PALCO</text>` +
+    `<svg viewBox="0 0 800 478"><defs><linearGradient id="light" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".18"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><path d="${stagePath} L655 99 H145Z" fill="url(#light)"/><path d="${stagePath}" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" fill="none" style="filter:drop-shadow(0 0 7px var(--accent))"/><g fill="var(--muted)" font-size="13" font-weight="700" text-anchor="middle"><text x="400" y="62" letter-spacing="5">PALCO</text>` +
     seats
       .map(({ i, id, x, y, zone, r }) => {
-        let X = 400 + x * 28,
-          Y = 112 + y * 27,
+        let { x: X, y: Y } = mapSeat({ x, y }),
           selected = cart.has(i),
           off = unavailable(i);
         return (
@@ -178,10 +185,23 @@ function render() {
     )
     .join("");
   if (cart.size && !cart.has(focus)) focus = [...cart.keys()][0];
+  $("#scene canvas").setAttribute(
+    "aria-label",
+    overview
+      ? "Vista geral do auditório"
+      : "Vista da cadeira " + seats[focus].id,
+  );
+  $("#overall").setAttribute("aria-pressed", String(overview));
+  $("#fromSeat").setAttribute("aria-pressed", String(!overview));
   $("#controls").innerHTML =
-    '<button id="prev">❮</button><span>Vista de ' +
+    '<button aria-label="Cadeira anterior" id="prev">❮</button><span aria-live="polite">' +
+    labels[seats[focus].zone] +
+    " · " +
     seats[focus].id +
-    '</span><button id="next">❯</button>';
+    '</span><button aria-label="Próxima cadeira" id="next">❯</button>';
+  $("#hint").textContent = overview
+    ? "Toque para selecionar ou arraste para girar."
+    : "Vista estimada. Arraste para olhar ao redor.";
   for (let dir of [-1, 1])
     $(dir < 0 ? "#prev" : "#next").onclick = () => {
       let a =
@@ -190,7 +210,7 @@ function render() {
           : seats.filter((s) => !unavailable(s.i)).map((s) => s.i);
       if (!a.length) return;
       focus = a[(a.indexOf(focus) + dir + a.length) % a.length];
-      angle = 0;
+      angle = tilt = 0;
       render();
     };
   $("aside").innerHTML =
@@ -203,13 +223,12 @@ function render() {
       .join("") || "<p>Selecione uma cadeira no mapa para começar.</p>") +
     `<div class="row total"><b>Total</b><strong>${money(total())}</strong></div><button class="cta" id="buy" ${cart.size && ready && !pending ? "" : "disabled"}>Continuar ${icon("arrow-right")}</button>`;
   $(".preview").onclick = () => {
-    view = true;
-    render();
+    setView(false);
     $("article").scrollIntoView({ block: "nearest" });
   };
   $("#buy").onclick = checkout;
   icons();
-  draw();
+  updateVenue();
 }
 function toggle(i) {
   if (unavailable(i) || pending || !ready) return;
@@ -223,7 +242,7 @@ function toggle(i) {
     cart.set(i, 1);
     focus = i;
   }
-  angle = 0;
+  if (!view || !overview) angle = tilt = 0;
   render();
 }
 document.onclick = (e) => {
@@ -245,10 +264,20 @@ $("#flat").onclick = () => {
   view = false;
   render();
 };
-$("#depth").onclick = () => {
+function setView(general) {
+  overview = general;
   view = true;
+  angle = tilt = 0;
   render();
+}
+$("#depth").onclick = () => setView(true);
+$("#overall").onclick = () => setView(true);
+$("#fromSeat").onclick = () => setView(false);
+$("#centerView").onclick = () => {
+  angle = tilt = 0;
+  draw();
 };
+
 function transform() {
   let m = $("#map");
   dx = Math.max(-1, Math.min(1, dx / (m.clientWidth || 1))) * m.clientWidth;
@@ -272,18 +301,46 @@ $("#minus").onclick = () => {
     transform();
   }
 };
-for (let el of [$("#scene"), $("#map")])
+const sceneCanvas = $("#scene canvas");
+let moveFrame = 0;
+function move(deltaX, deltaY) {
+  const speed = 2.55 / sceneCanvas.clientWidth;
+  angle = clamp(
+    angle + deltaX * speed,
+    overview ? -0.93 : -Math.PI,
+    overview ? 0.93 : Math.PI,
+  );
+  tilt = clamp(
+    tilt + deltaY * speed,
+    overview ? -0.445 : -0.9,
+    overview ? 0.466 : 0.9,
+  );
+  if (!moveFrame)
+    moveFrame = window.requestAnimationFrame(() => {
+      moveFrame = 0;
+      draw(true);
+    });
+}
+for (const el of [sceneCanvas, $("#map")]) {
   el.onpointerdown = (e) => {
-    if (e.target.closest("button") || (!view && scale === 1)) return;
+    if (
+      !e.isPrimary ||
+      e.button !== 0 ||
+      e.target.closest("button") ||
+      (!view && scale === 1)
+    )
+      return;
     let x = e.clientX,
-      y = e.clientY;
+      y = e.clientY,
+      dragged = false;
+    if (view) el.setPointerCapture(e.pointerId);
     el.onpointermove = (a) => {
-      if (!a.buttons) return;
+      if (a.pointerId !== e.pointerId || !a.buttons) return;
+      if (!dragged && Math.hypot(a.clientX - x, a.clientY - y) < 5) return;
+      dragged = true;
       el.setPointerCapture(a.pointerId);
-      if (view) {
-        angle = Math.max(-1, Math.min(1, angle + (a.clientX - x) * 0.005));
-        draw();
-      } else {
+      if (view) move(a.clientX - x, a.clientY - y);
+      else {
         dx += a.clientX - x;
         dy += a.clientY - y;
         transform();
@@ -291,8 +348,29 @@ for (let el of [$("#scene"), $("#map")])
       x = a.clientX;
       y = a.clientY;
     };
-    el.onpointerup = () => (el.onpointermove = null);
+    el.onpointerup = el.onpointercancel = (a) => {
+      if (a.pointerId !== e.pointerId) return;
+      el.onpointermove = el.onpointerup = el.onpointercancel = null;
+      if (!view) return;
+      if (moveFrame) window.cancelAnimationFrame(moveFrame);
+      moveFrame = 0;
+      if (!dragged && overview && a.type === "pointerup") {
+        const i = venue.pick(el, a.clientX, a.clientY);
+        if (i != null) toggle(i);
+      } else draw();
+    };
   };
+}
+sceneCanvas.onkeydown = (e) => {
+  if (e.key === "Home") return $("#centerView").click();
+  if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key))
+    return;
+  e.preventDefault();
+  const step = sceneCanvas.clientWidth * 0.045;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight")
+    move(e.key === "ArrowLeft" ? step : -step, 0);
+  else move(0, e.key === "ArrowUp" ? step : -step);
+};
 function modal(title, html) {
   $("#body").innerHTML = "<h2>" + title + "</h2>" + html;
   $("dialog").showModal();
@@ -331,7 +409,7 @@ $("#brand").onclick =
               cart.clear();
               focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
               view = false;
-              angle = 0;
+              angle = tilt = 0;
               $("#reset").click();
               render();
             }
@@ -342,7 +420,7 @@ $("#brand").onclick =
 $("#help").onclick = () =>
   modal(
     "Como escolher",
-    "<p>Toque nas cadeiras coloridas para selecionar ou remover. Use + e arraste o mapa para aproximar. Em Visão 3D, arraste para olhar ao redor e use as setas para comparar lugares.</p><p>Mapa fictício e vista estimada. A meia-entrada custa 50% do valor.</p>",
+    "<p>Toque nas cadeiras coloridas para selecionar ou remover. Use + e arraste o mapa para aproximar. Em Visão 3D, selecione os lugares na vista geral. Use “Da cadeira” para olhar ao redor e as setas para comparar os assentos. Centralizar devolve a vista ao palco.</p><p>Mapa fictício e vista estimada. A meia-entrada custa 50% do valor.</p>",
   );
 $("#profile").onclick = () =>
   modal(
@@ -483,7 +561,7 @@ async function refresh(initial = false) {
   }
 }
 const photo = new Image();
-photo.onload = () => draw();
+
 if (api) {
   photo.crossOrigin = "anonymous";
   photo.onerror = () => {
@@ -492,85 +570,30 @@ if (api) {
   };
   photo.onload = () => {
     $(".photo").style.backgroundImage = 'url("' + photo.src + '")';
-    draw();
   };
   photo.src = api + "/stage";
 } else photo.src = new URL("./show.jpg", import.meta.url);
-function draw() {
-  const seat = seats[focus];
-  for (const canvas of document.querySelectorAll("canvas")) {
-    if (!canvas.clientWidth) continue;
-    const w = (canvas.width = canvas.clientWidth * 2),
-      h = (canvas.height = canvas.clientHeight * 2),
-      ctx = canvas.getContext("2d");
-    const camera = new PerspectiveCamera(48, w / h, 0.01, 100);
-    camera.position.set(seat.x * 0.71, 1.25 + seat.r * 0.22, 6 + seat.y);
-    camera.lookAt(0, 2, 0);
-    camera.rotateY(angle);
-    camera.updateMatrixWorld();
-    function point(x, y, z) {
-      const p = new Vector3(x, y, z).applyMatrix4(camera.matrixWorldInverse);
-      if (p.z >= -0.1) return null;
-      p.applyMatrix4(camera.projectionMatrix);
-      return [((1 + p.x) * w) / 2, ((1 - p.y) * h) / 2];
-    }
-    function face(x, y, z, width, height, color) {
-      let pts = [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-      ].map(([a, b]) => point(x + (a - 0.5) * width, y + height * b, z));
-      if (pts.includes(null)) return;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      for (let p of pts) ctx.lineTo(...p);
-      ctx.closePath();
-      ctx.fill();
-    }
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, "#090817");
-    g.addColorStop(0.48, "#59399a");
-    g.addColorStop(1, "#080914");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-    face(0, 0, 0, 16, 6, "#080812");
-    if (photo.naturalWidth) {
-      ctx.filter = "hue-rotate(240deg) saturate(1.65)";
-      for (let j = 0; j < 400; j++) {
-        let p = point(-6 + j * 0.03, 5.6, 0.1),
-          q = point(-6 + (j + 1) * 0.03, 1, 0.1);
-        if (p && q)
-          ctx.drawImage(
-            photo,
-            j * 4,
-            185,
-            4,
-            600,
-            p[0],
-            p[1],
-            q[0] - p[0] + 1,
-            q[1] - p[1],
-          );
-      }
-      ctx.filter = "none";
-    }
-    for (let i = -7; i <= 7; i++) {
-      face(i, 5.75, 0.2, 0.24, 0.12, "#f0dcff");
-      face(i, 0.7, 0.2, 0.9, 0.045, "#df89ff");
-    }
-    for (let s of seats) {
-      if (s.r >= seat.r) continue;
-      let x = s.x * 0.71,
-        z = 6 + s.y,
-        y = s.r * 0.22;
-      face(x, y, z, 0.65, 1.02, "#100e22");
-      face(x, y + 0.32, z + 0.04, 0.57, 0.65, "#302449");
-      face(x, y + 0.94, z + 0.05, 0.56, 0.035, "#a481ed");
-    }
-  }
+const venue = createView();
+function updateVenue() {
+  if (!$(".preview canvas")?.clientWidth && !sceneCanvas.clientWidth) return;
+  const css = window.getComputedStyle(root);
+  const palette = colors.slice(0, 4).map((name) => {
+    const hex = css.getPropertyValue(name.slice(4, -1)).trim();
+    return hex
+      .slice(1)
+      .match(/../g)
+      .map((byte) => parseInt(byte, 16));
+  });
+  palette.push(root.dataset.theme === "jade" ? [107, 113, 121] : [73, 78, 101]);
+  venue.update(seats, cart, unavailable, palette);
+  draw();
 }
-window.onresize = draw;
+function draw(moving = false) {
+  if (view)
+    venue.draw(sceneCanvas, focus, cart, overview, angle, tilt, false, moving);
+  if (!moving) venue.draw($(".preview canvas"), focus, cart, false, 0, 0, true);
+}
+window.onresize = () => updateVenue();
 render();
 if (api) {
   $("#status").hidden = false;

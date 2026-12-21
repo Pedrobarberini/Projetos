@@ -75,7 +75,19 @@ try {
   assert.equal(localStorage.getItem("viuticket.theme"), "jade");
   $("#depth").click();
   assert.equal($("#scene").hidden, false);
+  assert.equal($("#overall").getAttribute("aria-pressed"), "true");
+  $("#fromSeat").click();
+  assert.equal(
+    $("#scene canvas").getAttribute("aria-label"),
+    "Vista da cadeira F10",
+  );
   $("#prev").click();
+  assert.equal(
+    $("#scene canvas").getAttribute("aria-label"),
+    "Vista da cadeira F11",
+  );
+  $("#overall").click();
+  $("#centerView").click();
   theme.click();
   assert.equal(document.documentElement.dataset.theme, "estreia");
   assert.equal(localStorage.getItem("viuticket.theme"), "estreia");
