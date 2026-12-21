@@ -43,7 +43,22 @@ O site consulta `GET /api/layout`, `GET /api/stage` e `GET /api/availability`. A
 
 O cliente envia até dez lugares por simulação. A API valida a modalidade e ignora o preço informado pelo navegador. Cada confirmação ocupa os lugares por 15 minutos. A consulta de disponibilidade ignora ocupações vencidas, e o próximo pedido limpa esses registros. O histórico permanece na tabela de pedidos e mostra até 50 registros da sessão. Limpar os dados do navegador remove o acesso ao histórico.
 
-## Publicação
+## Demonstração pública no Firebase Hosting
+
+Para publicar a interface com o mapa 2D e a vista 3D sem ativar o plano Blaze, use o [Google Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2FPedrobarberini%2FProjetos.git) com a conta Google que será proprietária do projeto. Autorize o Cloud Shell quando solicitado. A conta precisa poder criar projetos. Na raiz do repositório, entre na pasta `viuticket`.
+
+```sh
+cd viuticket
+bash scripts/firebase-demo.sh --criar
+```
+
+Para compartilhar a administração **apenas do Hosting**, acrescente o e-mail da conta Google do colaborador ao final do comando. Isso requer o Google Cloud CLI (`gcloud`) e a permissão de alterar a política de acesso do projeto. A função `roles/firebasehosting.admin` permite publicar e excluir conteúdo do Hosting. Confirme que a conta do gcloud é a mesma usada na CLI do Firebase. O acesso ao GitHub é separado.
+
+A primeira execução cria um projeto dedicado com identificador aleatório e registra o ID em `.firebase/viuticket-demo-project`, ignorado pelo Git. Execute novamente na mesma pasta para reutilizá-lo. Guarde o ID, pois usar uma cópia nova do repositório sem esse arquivo cria outro projeto. Se a autenticação da CLI for necessária, execute `pnpm dlx firebase-tools@16.0.1 login --no-localhost` e conclua a autorização no terminal.
+
+A demonstração guarda as simulações no navegador de cada visitante. Ela não publica funções, não sincroniza pedidos e não movimenta dinheiro. Para conferir os arquivos no emulador local, execute `bash scripts/firebase-demo.sh --testar`. Para compartilhar dados entre dispositivos, use o fluxo integrado abaixo.
+
+## Publicação integrada com Cloud Functions, D1 e R2
 
 Valide a compilação da interface, o carregamento da função e o pacote do Worker antes de publicar.
 

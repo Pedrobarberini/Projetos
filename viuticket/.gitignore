@@ -22,3 +22,5 @@ wrangler.release.json
 .secret.local
 .runtimeconfig.json
 .firebaserc.*
+
+firebase.demo.generated.json
