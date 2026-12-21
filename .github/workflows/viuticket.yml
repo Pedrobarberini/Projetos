@@ -1,0 +1,115 @@
+name: ViuTicket
+on:
+  push:
+    branches: [main]
+    paths: ['viuticket/**', '.github/workflows/viuticket.yml']
+  pull_request:
+    branches: [main]
+    paths: ['viuticket/**', '.github/workflows/viuticket.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: viuticket
+
+jobs:
+  test:
+    name: Testes e compilação
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: viuticket/package.json
+      - run: pnpm install --frozen-lockfile
+      - name: Mapa 2D, visão 3D, pedidos e reservas
+        run: pnpm test
+      - name: Testar Hosting e Functions com D1 e R2 locais
+        run: pnpm run test:firebase
+      - name: Compilar e verificar a demonstração no Hosting local
+        run: bash scripts/firebase-demo.sh --testar
+      - name: Salvar a versão verificada
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viuticket-hosting
+          path: |
+            viuticket/dist/
+            viuticket/firebase.demo.generated.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Informar se falta vincular o Firebase
+        if: github.event_name != 'pull_request' && (!vars.VIUTICKET_PROJECT_ID || !vars.VIUTICKET_PROJECT_NUMBER)
+        run: echo 'Publicação pendente. Vincule o Firebase seguindo o README em viuticket/.' >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Publicar no Firebase Hosting
+    needs: test
+    if: >-
+      github.repository_id == '1232503594' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' &&
+      vars.VIUTICKET_PROJECT_ID != '' &&
+      vars.VIUTICKET_PROJECT_NUMBER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: viuticket-firebase-live
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT_ID: ${{ vars.VIUTICKET_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: viuticket/package.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: viuticket-hosting
+          path: viuticket
+      - name: Verificar o pacote e a revisão atual
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s dist/index.html
+          test -s firebase.demo.generated.json
+          [[ "$PROJECT_ID" =~ ^viuticket-[a-z0-9-]+$ ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+      - name: Obter credenciais temporárias do Google
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: ${{ vars.VIUTICKET_PROJECT_ID }}
+          workload_identity_provider: projects/${{ vars.VIUTICKET_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/viuticket-actions/providers/github
+          service_account: viuticket-hosting@${{ vars.VIUTICKET_PROJECT_ID }}.iam.gserviceaccount.com
+      - name: Publicar somente o Hosting da demonstração
+        run: |
+          pnpm dlx firebase-tools@16.0.1 deploy --only hosting --config firebase.demo.generated.json --project "$PROJECT_ID" --non-interactive
+      - name: Conferir arquivos publicados
+        run: |
+          for attempt in 1 2 3 4; do
+            if node scripts/check-hosting.mjs "https://$PROJECT_ID.web.app"; then
+              echo "[Abrir ViuTicket](https://$PROJECT_ID.web.app)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
