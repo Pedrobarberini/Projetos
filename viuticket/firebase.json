@@ -48,15 +48,22 @@
         "source": "/api/**",
         "function": {
           "functionId": "viuticketApi",
-          "region": "us-central1"
+          "region": "southamerica-east1"
         }
       }
     ]
+  },
+  "firestore": {
+    "database": "(default)",
+    "location": "southamerica-east1",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
   },
   "functions": [
     {
       "source": "functions",
       "codebase": "viuticket",
+      "predeploy": "node scripts/prepare-media.mjs",
       "runtime": "nodejs24",
       "ignore": [
         "node_modules",
@@ -76,6 +83,10 @@
     "functions": {
       "host": "127.0.0.1",
       "port": 5011
+    },
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8086
     },
     "ui": {
       "enabled": false

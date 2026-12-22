@@ -24,3 +24,5 @@ wrangler.release.json
 .firebaserc.*
 
 firebase.demo.generated.json
+firebase.live.generated.json
+functions/show.jpg

@@ -221,7 +221,11 @@ function render() {
           `<div class="item"><div class="row"><span><b class="dot" style="background:${colors[seats[i].zone]}"></b><strong>${labels[seats[i].zone]} · ${seats[i].id}</strong></span><button aria-label="Remover ${seats[i].id}" data-remove="${i}">${icon("trash-2")}</button></div><div class="row"><select aria-label="Tipo ${seats[i].id}" data-price="${i}"><option value="1">Inteira</option><option value=".5" ${cart.get(i) == 0.5 ? "selected" : ""}>Meia-entrada</option></select><strong>${money(cost(i))}</strong></div></div>`,
       )
       .join("") || "<p>Selecione uma cadeira no mapa para começar.</p>") +
-    `<div class="row total"><b>Total</b><strong>${money(total())}</strong></div><button class="cta" id="buy" ${cart.size && ready && !pending ? "" : "disabled"}>Continuar ${icon("arrow-right")}</button>`;
+    `<div class="row total"><b>Total</b><strong>${money(total())}</strong></div>` +
+    (api
+      ? `<p>Ao confirmar, você reserva os lugares por ${holdMinutes} minutos. A seleção no mapa ainda não garante a reserva.</p>`
+      : "") +
+    `<button class="cta" id="buy" ${cart.size && ready && !pending ? "" : "disabled"}>Continuar ${icon("arrow-right")}</button>`;
   $(".preview").onclick = () => {
     setView(false);
     $("article").scrollIntoView({ block: "nearest" });
@@ -232,6 +236,7 @@ function render() {
 }
 function toggle(i) {
   if (unavailable(i) || pending || !ready) return;
+  $("#status").hidden = true;
   if (api && !cart.has(i) && cart.size >= maxSeats)
     return modal(
       "Limite por pedido",
@@ -429,6 +434,17 @@ $("#profile").onclick = () =>
       ? "<p>Perfil de demonstração. Os pedidos ficam vinculados à sessão deste navegador. A limpeza dos dados do site remove o acesso ao histórico.</p>"
       : "<p>Perfil de demonstração. Os pedidos ficam salvos neste navegador.</p>",
   );
+function reservationTime(order) {
+  if (!api || !Number.isFinite(order.createdAt)) return "";
+  const until = order.createdAt + holdMinutes * 60000;
+  if (until <= Date.now()) return "<p>Reserva encerrada.</p>";
+  const time = new Date(until).toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  return `<p>Reserva até ${time} no seu horário local.</p>`;
+}
 const summary = (o) =>
   '<div class="item"><strong>' +
   shows[o.show] +
@@ -438,7 +454,9 @@ const summary = (o) =>
   o.ids.map((i) => seats[i].id).join(", ") +
   " • " +
   money(o.total) +
-  "</p></div>";
+  "</p>" +
+  reservationTime(o) +
+  "</div>";
 $("#orders").onclick = async () => {
   if (api) {
     modal("Meus ingressos", "<p>Consultando pedidos…</p>");
@@ -461,6 +479,8 @@ $("#orders").onclick = async () => {
 };
 function checkout() {
   if (!ready || pending || !cart.size) return;
+  // Não deixe uma consulta em andamento alterar o pedido já em revisão.
+  refreshing = null;
   const order = { show, ids: [...cart.keys()], total: total() };
   const payload = api
     ? {
@@ -496,7 +516,7 @@ function checkout() {
         );
       } catch (err) {
         if (err.status === 409) {
-          await refresh();
+          await refresh(true);
           modal(
             "Lugar indisponível",
             "<p>Outra pessoa ocupou uma das cadeiras. Confira o mapa e ajuste o pedido.</p>",
@@ -536,28 +556,45 @@ function checkout() {
     );
   };
 }
-let refreshing = false;
+let refreshing = null;
 async function refresh(initial = false) {
-  if (refreshing) return;
-  refreshing = true;
+  if (refreshing && !initial) return;
+  const request = Symbol();
+  refreshing = request;
   try {
     const [status, map] = await Promise.all([
       inventory(),
       initial ? layout() : seats,
     ]);
+    if (request !== refreshing) return;
+    if (!initial && ready && JSON.stringify(status) === JSON.stringify(holds))
+      return;
+    const lost = ready
+      ? [...cart.keys()].filter((i) =>
+          status.some((h) => h.show === show && h.seat === i),
+        )
+      : [];
     holds = status;
     seats = map;
     cleanCart();
     ready = true;
-    $("#status").hidden = true;
+    $("#status").hidden = !lost.length;
+    $("#retry").hidden = true;
+    if (lost.length)
+      $("#statusText").textContent =
+        "Outra pessoa reservou " +
+        lost.map((i) => seats[i].id).join(", ") +
+        ". Confira os lugares restantes no pedido.";
+    render();
   } catch {
+    if (request !== refreshing) return;
     ready = false;
     $("#status").hidden = false;
     $("#statusText").textContent = "Não foi possível atualizar a bilheteria.";
     $("#retry").hidden = false;
-  } finally {
-    refreshing = false;
     render();
+  } finally {
+    if (request === refreshing) refreshing = null;
   }
 }
 const photo = new Image();
@@ -599,10 +636,10 @@ if (api) {
   $("#status").hidden = false;
   $("#retry").onclick = () => refresh(true);
   refresh(true);
-  window.addEventListener("focus", () => {
-    if (ready && !pending && !$("dialog").open) refresh();
-  });
-  window.setInterval(() => {
+  const sync = () => {
     if (ready && !pending && !document.hidden && !$("dialog").open) refresh();
-  }, 60000);
+  };
+  window.addEventListener("focus", sync);
+  document.addEventListener("visibilitychange", sync);
+  window.setInterval(sync, 20000);
 }

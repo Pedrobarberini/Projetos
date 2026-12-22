@@ -54,6 +54,10 @@ if [[ ! -s "$state" ]]; then
 fi
 project=$(cat "$state")
 [[ "$project" =~ ^viuticket-[a-f0-9]{10}$ ]] || { echo 'ID local inválido.' >&2; exit 1; }
+if [[ "$project" == viuticket-286d25af0e ]]; then
+  echo "O site oficial usa reservas compartilhadas. Publique pela main com o Actions." >&2
+  exit 1
+fi
 echo "Projeto da demonstração: $project"
 firebase_cli deploy --only hosting --config firebase.demo.generated.json --project "$project" --non-interactive
 echo "https://$project.web.app/"

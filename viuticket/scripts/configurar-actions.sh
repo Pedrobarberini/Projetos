@@ -20,19 +20,10 @@ project=${1:-}
 if [[ -z "$project" && -s "$state" ]]; then
   project=$(cat "$state")
 fi
-if [[ -z "$project" ]]; then
-  matches=$(gcloud projects list --filter='name=ViuTicket AND lifecycleState=ACTIVE' --format='value(projectId)')
-  [[ "$matches" != *$'\n'* ]] || die "Há vários projetos ViuTicket. Execute novamente com o ID desejado."
-  project=$matches
-fi
-if [[ -z "$project" ]]; then
-  echo "Criando o projeto dedicado e publicando a demonstração inicial."
-  bash scripts/firebase-demo.sh --criar
-  project=$(cat "$state")
-fi
-[[ "$project" =~ ^viuticket-[a-z0-9-]+$ ]] || die "Use o ID de um projeto exclusivo da ViuTicket (viuticket-...)."
+project=${project:-viuticket-286d25af0e}
+[[ "$project" == viuticket-286d25af0e ]] || die "O workflow usa apenas o projeto oficial das reservas."
 number=$(gcloud projects describe "$project" --format='value(projectNumber)')
-[[ "$number" =~ ^[0-9]+$ ]] || die "Não foi possível identificar o número do projeto."
+[[ "$number" == 220645726009 ]] || die "Número do projeto diferente do esperado."
 echo "Projeto selecionado: $project ($number)"
 sa="$account@$project.iam.gserviceaccount.com"
 cloud() { gcloud --project="$project" --quiet "$@"; }

@@ -35,17 +35,23 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Mapa 2D, visão 3D, pedidos e reservas
         run: pnpm test
-      - name: Testar Hosting e Functions com D1 e R2 locais
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Testar Hosting, Functions e Firestore locais
         run: pnpm run test:firebase
-      - name: Compilar e verificar a demonstração no Hosting local
-        run: bash scripts/firebase-demo.sh --testar
+      - name: Verificar a demonstração independente sem publicá-la
+        run: pnpm run test:hosting
+      - name: Compilar a interface conectada às reservas
+        run: pnpm run build:live
       - name: Salvar a versão verificada
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: viuticket-hosting
           path: |
             viuticket/dist/
-            viuticket/firebase.demo.generated.json
+            viuticket/firebase.live.generated.json
           if-no-files-found: error
           retention-days: 7
       - name: Informar se falta vincular o Firebase
@@ -91,22 +97,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test -s dist/index.html
-          test -s firebase.demo.generated.json
-          [[ "$PROJECT_ID" =~ ^viuticket-[a-z0-9-]+$ ]]
+          test -s firebase.live.generated.json
+          [[ "$PROJECT_ID" == 'viuticket-286d25af0e' ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          node --input-type=module -e 'import {checkService} from "./scripts/check-service.mjs"; await checkService("https://southamerica-east1-" + process.env.PROJECT_ID + ".cloudfunctions.net/viuticketApi")'
       - name: Obter credenciais temporárias do Google
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           project_id: ${{ vars.VIUTICKET_PROJECT_ID }}
           workload_identity_provider: projects/${{ vars.VIUTICKET_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/viuticket-actions/providers/github
           service_account: viuticket-hosting@${{ vars.VIUTICKET_PROJECT_ID }}.iam.gserviceaccount.com
-      - name: Publicar somente o Hosting da demonstração
+      - name: Publicar o Hosting com a rota da API de reservas
         run: |
-          pnpm dlx firebase-tools@16.0.1 deploy --only hosting --config firebase.demo.generated.json --project "$PROJECT_ID" --non-interactive
+          pnpm dlx firebase-tools@16.0.1 deploy --only hosting --config firebase.live.generated.json --project "$PROJECT_ID" --non-interactive
       - name: Conferir arquivos publicados
         run: |
           for attempt in 1 2 3 4; do
-            if node scripts/check-hosting.mjs "https://$PROJECT_ID.web.app"; then
+            if node scripts/check-hosting.mjs "https://$PROJECT_ID.web.app" --connected; then
               echo "[Abrir ViuTicket](https://$PROJECT_ID.web.app)" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

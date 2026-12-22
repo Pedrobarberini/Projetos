@@ -11,7 +11,8 @@
     "publicar": "node scripts/publish.mjs",
     "test:firebase": "node scripts/firebase-test.mjs",
     "test:hosting": "node scripts/build-demo.mjs --testar",
-    "build:demo": "node scripts/build-demo.mjs"
+    "build:demo": "node scripts/build-demo.mjs",
+    "build:live": "node scripts/build-live.mjs"
   },
   "keywords": [],
   "author": "",

@@ -104,11 +104,37 @@ try {
   $("#confirm").click();
   if (online) {
     await until(() => $("#body h2").textContent === "Pedido simulado");
+    assert.match($("#body").textContent, /Reserva até \d\d:\d\d:\d\d/);
     $("#close").click();
     $("#orders").click();
     await until(() => $("#body").textContent.includes("F11"));
     assert.match($("#body").textContent, /120/);
     assert.equal(localStorage.getItem("viuticketDemo"), null);
+    $("#close").click();
+
+    // Outra sessão reserva F10 enquanto ela ainda está no carrinho local.
+    $('[data-i="109"]').dispatchEvent(
+      new window.MouseEvent("click", { bubbles: true }),
+    );
+    assert.ok($('[data-remove="109"]'));
+    const other = await mf.dispatchFetch("https://worker.test/api/orders", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + crypto.randomUUID(),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        show: 0,
+        items: [{ seat: 109, rate: 1 }],
+      }),
+    });
+    assert.equal(other.status, 201);
+    window.dispatchEvent(new window.Event("focus"));
+    await until(() => !$('[data-i="109"]'));
+    assert.equal($('[data-remove="109"]'), null);
+    assert.ok($("#buy").disabled);
+    assert.match($("#statusText").textContent, /Outra pessoa reservou F10/);
   } else assert.equal(JSON.parse(localStorage.viuticketDemo)[0].total, 120);
   assert.equal($('[data-i="110"]'), null);
   console.log(

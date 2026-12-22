@@ -1,0 +1,5 @@
+# Cloud Build recebe apenas functions/. A API usa o Admin SDK e dispensa
+# a autoconfiguração do SDK web e o aviso de versões do protobufjs.
+allowBuilds:
+  '@firebase/util': false
+  protobufjs: false

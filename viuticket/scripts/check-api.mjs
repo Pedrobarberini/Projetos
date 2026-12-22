@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { seats } from "../functions/catalog.js";
 
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST, "127.0.0.1:8086");
+const docs =
+  "http://127.0.0.1:8086/v1/projects/demo-viuticket/databases/(default)/documents";
 const origin = "http://127.0.0.1:5010";
 function api(route, token, body) {
   return fetch(origin + "/api/" + route, {
@@ -61,4 +64,64 @@ assert.deepEqual(await (await api("orders", sessions[1 - winner])).json(), []);
 const availability = await api("availability");
 assert.match(availability.headers.get("Cache-Control"), /no-store/);
 assert.deepEqual(await availability.json(), [{ show: 0, seat: 109 }]);
-console.log("Hosting, Cloud Functions, D1 e R2 verificados nos emuladores.");
+for (const method of ["GET", "PATCH", "DELETE"]) {
+  const res = await fetch(docs + "/events/0", {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: method === "PATCH" ? JSON.stringify({ fields: {} }) : undefined,
+  });
+  assert.equal(res.status, 403, "Acesso direto ao banco: " + method);
+}
+assert.equal((await fetch(docs + "/events")).status, 403);
+const other = sessions[1 - winner];
+const book = (token, show, ...ids) =>
+  api("orders", token, {
+    id: crypto.randomUUID(),
+    show,
+    items: ids.map((seat) => ({ seat, rate: 1 })),
+  });
+assert.equal((await book(other, 0, 110, 109)).status, 409);
+assert.deepEqual(await (await api("availability")).json(), [
+  { show: 0, seat: 109 },
+]);
+assert.equal((await book(other, 1, 109)).status, 201);
+assert.equal(
+  (
+    await api("orders", sessions[winner], {
+      ...orders[winner],
+      items: [{ seat: 110, rate: 1 }],
+    })
+  ).status,
+  409,
+);
+
+// Admin local apenas no emulador. Antecipe a expiração sem esperar 15 minutos.
+const admin = {
+  Authorization: "Bearer owner",
+  "Content-Type": "application/json",
+};
+const event = await (
+  await fetch(docs + "/events/0", { headers: admin })
+).json();
+assert.equal(
+  Number(event.fields.holds.mapValue.fields["109"].integerValue) -
+    receipt.createdAt,
+  15 * 60000,
+);
+event.fields.holds.mapValue.fields["109"].integerValue = "0";
+const expire = await fetch(docs + "/events/0", {
+  method: "PATCH",
+  headers: admin,
+  body: JSON.stringify({ fields: event.fields }),
+});
+assert.equal(expire.status, 200);
+assert.deepEqual(await (await api("availability")).json(), [
+  { show: 1, seat: 109 },
+]);
+assert.equal((await book(other, 0, 109)).status, 201);
+assert.deepEqual(await (await api("orders", sessions[winner])).json(), [
+  receipt,
+]);
+console.log(
+  "Hosting, Functions, Firestore, regras, concorrência e expiração verificados.",
+);

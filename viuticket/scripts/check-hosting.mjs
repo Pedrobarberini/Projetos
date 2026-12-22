@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { checkService } from "./check-service.mjs";
 
 const site = new URL(process.argv[2]);
 async function check(path) {
@@ -41,3 +42,4 @@ for (const path of paths)
   assert.ok(files.includes(path), "Arquivo ausente: " + path);
 await Promise.all(files.map(check));
 console.log(`HTML e ${files.length} arquivos conferidos em ${site.href}`);
+if (process.argv.includes("--connected")) await checkService(site.origin);

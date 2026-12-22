@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // events/{evento} contém os vencimentos das poltronas.
+    // sessions/{hash}/orders/{pedido} guarda o histórico privado da sessão.
+    // Apenas a função, com Admin SDK e IAM, pode consultar e alterar os dados.
+    // Nenhum cliente tem acesso, mesmo se autenticado no Firebase.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
