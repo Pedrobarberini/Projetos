@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { pnpm } from "./pnpm.mjs";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { build } from "vite";
@@ -23,8 +23,7 @@ if (
 
 const configPath = "wrangler.release.json";
 function firebase(args, input) {
-  execFileSync(
-    "pnpm",
+  pnpm(
     [
       "dlx",
       "firebase-tools@16.0.1",
@@ -37,16 +36,12 @@ function firebase(args, input) {
   );
 }
 function cf(args, input) {
-  const output = execFileSync(
-    "pnpm",
-    ["exec", "wrangler", ...args, "--config", configPath],
-    {
-      input,
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "inherit"],
-      env: { ...process.env, NO_COLOR: "1", WRANGLER_HIDE_BANNER: "true" },
-    },
-  );
+  const output = pnpm(["exec", "wrangler", ...args, "--config", configPath], {
+    input,
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "inherit"],
+    env: { ...process.env, NO_COLOR: "1", WRANGLER_HIDE_BANNER: "true" },
+  });
   if (args[0] !== "secret") console.log(output);
   return output;
 }

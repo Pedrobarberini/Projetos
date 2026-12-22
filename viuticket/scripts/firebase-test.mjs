@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawnPnpm } from "./pnpm.mjs";
 import { once } from "node:events";
 import { writeFile, unlink } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
@@ -39,20 +39,16 @@ try {
     },
   );
   written = true;
-  const cli = spawn(
-    "pnpm",
-    [
-      "dlx",
-      "firebase-tools@16.0.1",
-      "emulators:exec",
-      "--project",
-      "demo-viuticket",
-      "--only",
-      "hosting,functions",
-      "node scripts/check-api.mjs",
-    ],
-    { stdio: "inherit" },
-  );
+  const cli = spawnPnpm([
+    "dlx",
+    "firebase-tools@16.0.1",
+    "emulators:exec",
+    "--project",
+    "demo-viuticket",
+    "--only",
+    "hosting,functions",
+    "node scripts/check-api.mjs",
+  ]);
   const [status] = await once(cli, "exit");
   if (status !== 0) process.exitCode = 1;
 } finally {

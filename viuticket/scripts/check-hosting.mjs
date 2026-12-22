@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
 
 const site = new URL(process.argv[2]);
 async function check(path) {
@@ -25,5 +26,18 @@ const paths = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(
 );
 assert.ok(paths.some((path) => path.endsWith(".js")));
 assert.ok(paths.some((path) => path.endsWith(".css")));
-await Promise.all(paths.map(check));
-console.log("Página pública e arquivos conferidos em " + site.href);
+const assets = await readdir("dist/assets", {
+  recursive: true,
+  withFileTypes: true,
+});
+const files = assets
+  .filter((file) => file.isFile())
+  .map(
+    (file) =>
+      "/" +
+      relative("dist", join(file.parentPath, file.name)).replaceAll(sep, "/"),
+  );
+for (const path of paths)
+  assert.ok(files.includes(path), "Arquivo ausente: " + path);
+await Promise.all(files.map(check));
+console.log(`HTML e ${files.length} arquivos conferidos em ${site.href}`);

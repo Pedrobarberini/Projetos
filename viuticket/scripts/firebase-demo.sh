@@ -26,6 +26,8 @@ if ! node -e 'process.exit(Number(process.versions.node.split(".")[0])>=22?0:1)'
 fi
 if command -v pnpm >/dev/null; then
   manager=(pnpm)
+elif command -v where.exe >/dev/null && where.exe pnpm.cmd >/dev/null 2>&1; then
+  manager=(pnpm.cmd)
 elif command -v corepack >/dev/null; then
   manager=(corepack pnpm)
 else
@@ -36,22 +38,12 @@ firebase_cli() {
   "${manager[@]}" dlx firebase-tools@16.0.1 "$@"
 }
 "${manager[@]}" install --frozen-lockfile
-VITE_API_URL='' "${manager[@]}" run build
-node --input-type=module <<'JS'
-import {readFileSync,writeFileSync} from "node:fs";
-const {hosting}=JSON.parse(readFileSync("firebase.json","utf8"));
-delete hosting.rewrites;
-writeFileSync("firebase.demo.generated.json",JSON.stringify({
-  hosting,emulators:{hosting:{host:"127.0.0.1",port:5010},ui:{enabled:false}}
-},null,2));
-JS
-
 if [[ "$mode" == --testar ]]; then
-  firebase_cli emulators:exec --config firebase.demo.generated.json --only hosting \
-    --project demo-viuticket "node scripts/check-hosting.mjs http://127.0.0.1:5010"
+  "${manager[@]}" run test:hosting
   exit 0
 fi
 
+"${manager[@]}" run build:demo
 mkdir -p .firebase
 state=.firebase/viuticket-demo-project
 if [[ ! -s "$state" ]]; then

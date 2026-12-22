@@ -2,6 +2,8 @@
 
 Demonstração de bilheteria com 240 lugares, seleção 2D e vista 3D estimada. A planta, os eventos de 2027 e os preços são fictícios. A confirmação de pedido simula uma compra. Não há cobrança nem emissão de ingressos válidos.
 
+[Abrir a demonstração no Firebase Hosting](https://viuticket-286d25af0e.web.app/). Os pedidos desta versão ficam no navegador de cada visitante.
+
 ## Aparência
 
 O primeiro acesso usa o tema escuro Estreia, mesmo em dispositivos configurados no modo claro. Use a chave de lua e sol no cabeçalho para alternar entre Estreia e o tema claro Jade. A preferência fica no navegador, em `viuticket.theme`, e vale para as abas abertas no mesmo endereço. Quando o armazenamento está bloqueado, a troca vale até recarregar a página.
@@ -47,14 +49,14 @@ O cliente envia até dez lugares por simulação. A API valida a modalidade e ig
 
 O [fluxo ViuTicket](https://github.com/Pedrobarberini/Projetos/actions/workflows/viuticket.yml) executa os testes em pull requests para a `main`, em envios para a `main` que alteram a ViuTicket e em execuções manuais. O pacote `viuticket-hosting` contém o site compilado e a configuração de demonstração. O fluxo guarda esse pacote por sete dias. Os testes de pull requests não recebem credenciais do Google.
 
-A publicação exige a revisão atual da `main`, os testes aprovados e duas variáveis de repositório. Ela envia somente a demonstração estática ao Hosting e compara o HTML e os arquivos referenciados com o pacote testado. A API integrada tem um processo separado, descrito abaixo. Para exigir aprovação humana antes de entrar na `main`, configure regras de proteção da branch no GitHub.
+A publicação exige a revisão atual da `main`, os testes aprovados e duas variáveis de repositório. Ela envia somente a demonstração estática ao Hosting e compara o HTML e todos os arquivos de `dist/assets/` com o pacote testado. A API integrada tem um processo separado, descrito abaixo. Para exigir aprovação humana antes de entrar na `main`, configure regras de proteção da branch no GitHub.
 
 ### Conexão inicial com o Google
 
 No Google Cloud Shell, use a conta autorizada para administrar a ViuTicket e execute na raiz do repositório atualizado.
 
 ```sh
-bash viuticket/scripts/configurar-actions.sh
+bash viuticket/scripts/configurar-actions.sh viuticket-286d25af0e
 ```
 
 O script procura o projeto salvo pela publicação da demonstração ou um único projeto ativo chamado ViuTicket. Se não encontrar nenhum, cria um projeto dedicado e publica a demonstração inicial. Também é possível informar o ID como argumento para selecionar o projeto. Use somente projetos exclusivos para a demonstração, com ID iniciado por `viuticket-`. O Hosting padrão desse projeto receberá as próximas publicações.
@@ -64,6 +66,19 @@ A conexão usa Workload Identity Federation e uma conta de serviço com `roles/f
 Com o GitHub CLI autorizado para gerenciar variáveis e disparar workflows, o script registra os dois identificadores públicos e inicia a primeira execução. Se ele exibir instruções para o cadastro manual, salve `VIUTICKET_PROJECT_ID` e `VIUTICKET_PROJECT_NUMBER` nas [variáveis do Actions](https://github.com/Pedrobarberini/Projetos/settings/variables/actions). Abra o fluxo ViuTicket, escolha **Run workflow** e selecione `main`. Alterações no IAM do Google podem levar alguns minutos para entrar em vigor.
 
 ## Demonstração pública no Firebase Hosting
+
+O projeto da demonstração é `viuticket-286d25af0e`. Para atualizá-lo, use o fluxo ViuTicket na `main`. Evite executar `--criar` em uma nova cópia do repositório, pois o ID salvo em `.firebase/` é local.
+
+No PowerShell ou no Bash, execute os comandos abaixo em `viuticket/` para compilar e testar a demonstração sem publicar.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run test:hosting
+```
+
+Para apenas gerar `dist/` e `firebase.demo.generated.json`, use `pnpm run build:demo`. Os dois comandos desativam a API no build e excluem a reescrita para Functions. No Windows, os scripts iniciados pelo pnpm reutilizam sua CLI mesmo quando o sistema oferece apenas `pnpm.cmd`.
+
+### Criação de uma demonstração separada
 
 Para publicar a interface com o mapa 2D e a vista 3D sem ativar o plano Blaze, use o [Google Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2FPedrobarberini%2FProjetos.git) com a conta Google que será proprietária do projeto. Autorize o Cloud Shell quando solicitado. A conta precisa poder criar projetos. Na raiz do repositório, entre na pasta `viuticket`.
 
@@ -79,6 +94,8 @@ A primeira execução cria um projeto dedicado com identificador aleatório e re
 A demonstração guarda as simulações no navegador de cada visitante. Ela não publica funções, não sincroniza pedidos e não movimenta dinheiro. Para conferir os arquivos no emulador local, execute `bash scripts/firebase-demo.sh --testar`. Para compartilhar dados entre dispositivos, use o fluxo integrado abaixo.
 
 ## Publicação integrada com Cloud Functions, D1 e R2
+
+Use um projeto diferente de `viuticket-286d25af0e` enquanto o Actions publicar a demonstração nesse destino. Para migrar o mesmo domínio, primeiro altere ou desative o deploy estático. Caso contrário, o próximo envio à `main` substituirá a interface integrada.
 
 Valide a compilação da interface, o carregamento da função e o pacote do Worker antes de publicar.
 
