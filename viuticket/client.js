@@ -1,23 +1,35 @@
 import { seats } from "./functions/catalog.js";
 export const api = import.meta.env?.VITE_API_URL?.replace(/\/$/, "");
+const guestKey = "vibra.session." + api;
+export function guestSession() {
+  try {
+    return localStorage.getItem(guestKey);
+  } catch {
+    return null;
+  }
+}
 function session() {
-  const key = "vibra.session." + api;
-  let id = localStorage.getItem(key);
+  let id = guestSession();
   if (!id) {
     id = crypto.randomUUID();
-    localStorage.setItem(key, id);
+    localStorage.setItem(guestKey, id);
   }
   return id;
 }
-async function request(path, body) {
+async function request(path, body, user) {
   const headers = {};
-  if (path === "orders") headers.Authorization = "Bearer " + session();
+  if (path === "orders" || path === "orders/import") {
+    // Uma falha ao renovar o token nunca deve criar um pedido de visitante.
+    const token = user ? await user.getIdToken() : session();
+    headers.Authorization = "Bearer " + token;
+  }
   if (body) headers["Content-Type"] = "application/json";
   const response = await fetch(api + "/" + path, {
     headers,
     method: body ? "POST" : "GET",
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(12000),
+    // A primeira consulta pode incluir a inicialização da função.
+    signal: AbortSignal.timeout(25000),
   });
   if (!response.ok) {
     const err = new Error("Falha na bilheteria");
@@ -27,8 +39,17 @@ async function request(path, body) {
   return response.json();
 }
 export const inventory = () => request("availability");
-export const historyForSession = () => request("orders");
-export const reserve = (payload) => request("orders", payload);
+export const historyForSession = (user) => request("orders", undefined, user);
+export const reserve = (payload, user) => request("orders", payload, user);
+export const importGuestOrders = (user, session, guests) => {
+  if (!user || !session || session !== guestSession())
+    throw new Error("A sessão mudou.");
+  return request(
+    "orders/import",
+    { session, ids: guests.map((order) => order.id) },
+    user,
+  );
+};
 export async function layout() {
   const data = await request("layout");
   // A numeração e o setor devem corresponder à versão publicada pela API.

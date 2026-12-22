@@ -54,6 +54,7 @@ try {
       ),
     },
     bundle: true,
+    loader: { ".svg": "dataurl" },
     format: "esm",
     write: false,
   });

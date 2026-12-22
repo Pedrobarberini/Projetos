@@ -2,7 +2,15 @@
 
 Demonstração de bilheteria com 240 lugares, seleção 2D e vista 3D estimada. A planta, os eventos de 2027 e os preços são fictícios. A confirmação de pedido simula uma compra. Não há cobrança nem emissão de ingressos válidos.
 
-[Abrir a demonstração no Firebase Hosting](https://viuticket-286d25af0e.web.app/). As reservas confirmadas valem por 15 minutos e ficam visíveis no mapa de todos os visitantes do mesmo evento. O histórico é privado de cada sessão.
+[Abrir a demonstração no Firebase Hosting](https://viuticket-286d25af0e.web.app/). As reservas confirmadas valem por 15 minutos. Todos os visitantes do evento veem os lugares ocupados. O histórico fica vinculado à conta Google ou à sessão de visitante.
+
+## Acessar reservas em outro dispositivo
+
+1. Selecione **Entrar** no cabeçalho ou na revisão do pedido e escolha **Entrar com o Google**. A seleção de lugares é mantida. Confira a conta indicada antes de confirmar a simulação.
+2. No outro dispositivo, use a mesma conta e abra **Meus ingressos**. O histórico inclui as reservas encerradas. Em um computador compartilhado, selecione as iniciais no cabeçalho e **Sair da conta** ao terminar.
+3. Para trazer reservas feitas como visitante no site conectado, entre no navegador original. Em **Meus ingressos**, selecione **Trazer reservas deste navegador**, confira a conta e os pedidos e confirme a transferência. Faça isso apenas se todos os pedidos listados forem seus. A operação move até 50 pedidos por vez sem reiniciar os prazos. Se a lista mudar, reabra o histórico antes de confirmar novamente.
+
+Quem escolhe **Confirmar como visitante** depende do armazenamento deste navegador para recuperar a reserva. Limpar os dados do site remove esse acesso. A versão HTML independente e a demonstração antiga sem API não enviam dados ao Firebase.
 
 ## Aparência
 
@@ -26,7 +34,13 @@ pnpm start
 
 Abra http://localhost:3000. Para desenvolvimento rápido, `pnpm start` executa a lógica da API e o armazenamento no mesmo processo do Miniflare. Os dados de D1 e R2 ficam em `.wrangler/dev`. Para testar uma disputa, abra dois perfis de navegador e tente confirmar a mesma cadeira.
 
-Para testar a integração com o Firebase, use Java 25 ou superior e `pnpm run test:firebase`. O teste usa o projeto fictício `demo-viuticket`, Hosting na porta 5010, Functions em 5011 e Firestore em 8086. Nenhum teste automatizado cria pedidos no projeto público.
+Para testar a integração com o Firebase, use Java 25 ou superior e `pnpm run test:firebase`. O teste usa o projeto fictício `demo-viuticket`, Hosting na porta 5010, Functions em 5011, Firestore em 8086 e Authentication em 9099. O SDK conecta dois dispositivos à mesma conta fictícia, testa outra conta, verifica o isolamento do histórico, a transferência e a saída. Nenhum teste automatizado cria pedidos no projeto público.
+
+## Firebase Authentication
+
+O app ViuTicket Web usa o provedor Google no projeto oficial. O SDK carrega a configuração pública de `/__/firebase/init.json` e abre a janela do Google diretamente a partir do clique. Somente os domínios oficiais `viuticket-286d25af0e.web.app` e `viuticket-286d25af0e.firebaseapp.com` estão autorizados. Mantenha o endereço de suporte fora do repositório. Ele pode ser atualizado na [configuração da marca no Google Auth Platform](https://console.cloud.google.com/auth/branding?project=viuticket-286d25af0e).
+
+O provedor já está ativado. O deploy normal da API ou do Hosting não altera as opções de login. Se precisar restaurar o provedor, use o [console de autenticação](https://console.firebase.google.com/project/viuticket-286d25af0e/authentication/providers) e confira as URLs de retorno `/__/auth/handler` nos dois domínios. O ícone de login vem do [pacote oficial do Google](https://developers.google.com/identity/branding-guidelines).
 
 ## Reservas compartilhadas
 
@@ -37,7 +51,8 @@ O site oficial usa o projeto `viuticket-286d25af0e`, com o plano Blaze, Cloud Fu
 - Cada documento `events/{evento}` contém até 240 prazos de ocupação. O relógio do servidor decide quando o assento volta a ficar livre. A próxima confirmação do evento remove prazos vencidos. Não há rotina agendada nem dependência da remoção física do registro para liberar o lugar.
 - A transação grava a ocupação e o pedido em `sessions/{hash}/orders/{id}`. Repetir um pedido idêntico na mesma sessão devolve o recibo original sem renovar o prazo. Alterar o pedido com o mesmo ID gera conflito. O histórico mostra os 50 pedidos mais recentes. O fim da reserva não apaga o pedido.
 - `GET /api/layout` devolve as coordenadas de `functions/catalog.js`, `GET /api/stage` entrega a foto e `GET /api/availability` devolve apenas pares de evento e cadeira. O pré-deploy copia `show.jpg` para o pacote da função. A API publicada não usa Cloudflare, D1, R2 nem chaves privadas.
-- `GET /api/orders` e `POST /api/orders` exigem o identificador aleatório da sessão como Bearer. Só o hash é usado no caminho do banco. Qualquer pessoa com esse identificador pode consultar a sessão. Limpar o armazenamento local remove o acesso. Não há contas autenticadas.
+- `GET /api/orders` e `POST /api/orders` aceitam um ID token do Firebase como Bearer. A função verifica o token com o Admin SDK e exige o provedor Google e e-mail verificado. O identificador do proprietário vem do UID validado pelo servidor. A coleção usa o hash de `firebase:` seguido do UID. Os pedidos não armazenam nome, e-mail ou token.
+- Para visitantes, o Bearer continua sendo um UUID aleatório. O hash desse UUID conserva o acesso aos pedidos anteriores da sessão. `POST /api/orders/import` exige o token da conta, a sessão de origem e os IDs revisados. Uma transação valida a lista, grava os recibos na conta e remove os originais do histórico de visitante. O servidor nunca usa um UID ou e-mail informado no corpo do pedido para escolher a conta.
 - Não há acesso direto ao Firestore pelos clientes. As regras negam leituras e escritas em qualquer caminho, inclusive subcoleções. A função usa o Admin SDK e a conta `viuticket-api` com `roles/datastore.user`. Os testes conferem o bloqueio direto, a concorrência, os conflitos em lote, a idempotência, a expiração, a separação por evento e o isolamento do histórico.
 
 ## Publicação
@@ -83,4 +98,4 @@ O modo independente usa uma cópia da planta e da imagem. A foto de demonstraç�
 
 ## Limites para vendas reais
 
-O modelo atual usa sessões anônimas e admite meia-entrada sem comprovação. Para operar vendas reais, implemente autenticação, proteção contra abuso, validação das regras comerciais, pagamentos com confirmação pelo servidor, emissão de ingressos, cancelamento e política de retenção de dados.
+O login é opcional e a simulação admite meia-entrada sem comprovação. Antes de operar vendas reais, revise as regras de acesso, inclua proteção contra abuso, valide as regras comerciais e implemente pagamentos com confirmação pelo servidor, emissão de ingressos, cancelamento, exclusão de conta e política de retenção de dados.

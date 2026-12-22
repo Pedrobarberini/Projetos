@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { seats } from "../functions/catalog.js";
 
 export async function checkService(url) {
-  async function request(path, status = 200) {
+  async function request(path, status = 200, headers = {}) {
     const response = await fetch(url + "/api/" + path, {
+      headers,
       signal: AbortSignal.timeout(30000),
       redirect: "error",
     });
@@ -18,6 +19,7 @@ export async function checkService(url) {
   assert.match(photo.headers.get("content-type") ?? "", /image\/jpeg/);
   assert.ok((await photo.arrayBuffer()).byteLength);
   await request("orders", 401);
+  await request("orders", 401, { Authorization: "Bearer invalid" });
   console.log(
     "Planta, disponibilidade, foto e acesso ao histórico conferidos em " + url,
   );

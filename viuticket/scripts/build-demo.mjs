@@ -4,6 +4,7 @@ import config from "../firebase.json" with { type: "json" };
 import { pnpm } from "./pnpm.mjs";
 
 process.env.VITE_API_URL = "";
+process.env.VITE_FIREBASE_AUTH = "";
 await build();
 
 const { public: directory, ignore, headers } = config.hosting;

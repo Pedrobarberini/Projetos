@@ -42,4 +42,28 @@ for (const path of paths)
   assert.ok(files.includes(path), "Arquivo ausente: " + path);
 await Promise.all(files.map(check));
 console.log(`HTML e ${files.length} arquivos conferidos em ${site.href}`);
-if (process.argv.includes("--connected")) await checkService(site.origin);
+if (process.argv.includes("--connected")) {
+  await checkService(site.origin);
+  const config = await fetch(new URL("/__/firebase/init.json", site), {
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
+  });
+  assert.equal(config.status, 200);
+  const { projectId, authDomain, apiKey } = await config.json();
+  assert.equal(projectId, "viuticket-286d25af0e");
+  assert.equal(authDomain, projectId + ".firebaseapp.com");
+  assert.ok(apiKey);
+  assert.ok(
+    files.some(
+      (file) => file.startsWith("/assets/auth-") && file.endsWith(".js"),
+    ),
+  );
+  const handler = await fetch("https://" + authDomain + "/__/auth/handler", {
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
+  });
+  assert.equal(handler.status, 200);
+  console.log(
+    "Configuração e página de retorno do Firebase Authentication conferidas.",
+  );
+}

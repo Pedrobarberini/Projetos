@@ -154,6 +154,56 @@ select:focus-visible {
   height: 36px;
   font-size: 13px;
 }
+#profile.sign-in {
+  width: auto;
+  padding: 0 15px;
+  border: 1px solid var(--accent);
+  border-radius: 24px;
+  font-weight: 750;
+}
+#profile.sign-in:hover {
+  color: var(--base);
+  background: var(--accent);
+}
+.google {
+  background: #fff;
+  color: #1f1f1f;
+  border: 1px solid #747775;
+  border-radius: 24px;
+  height: 44px;
+  width: 100%;
+  padding: 0 12px;
+  gap: 10px;
+  font:
+    500 14px/20px "Google Sans",
+    Arial,
+    sans-serif;
+}
+.google img {
+  width: 40px;
+  height: 40px;
+  clip-path: inset(7px);
+  margin: 0 -10px;
+}
+.google:hover {
+  color: #1f1f1f;
+  box-shadow: 0 0 0 3px var(--line);
+}
+.google:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+dialog .account-name {
+  color: var(--accent);
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+dialog .auth-error:empty {
+  display: none;
+}
+.google ~ #confirm {
+  margin-top: 14px;
+}
 .hero {
   color: #fbf8f2;
   margin: 26px 0 22px;
@@ -578,6 +628,10 @@ dialog h2 {
 }
 
 @media (max-width: 440px) {
+  #profile.sign-in {
+    padding: 0 10px;
+    font-size: 12px;
+  }
   #orders span {
     display: none;
   }

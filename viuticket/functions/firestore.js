@@ -26,6 +26,31 @@ function receipt({ id, show, items, cents, createdAt }) {
   };
 }
 
+// Mova os pedidos somente mediante prova da sessão de origem e da conta de
+// destino. Uma segunda conta não pode importar os mesmos recibos.
+async function importOrders({ owner, guest, ids }) {
+  return db.runTransaction(async (tx) => {
+    const source = await tx.get(
+      orders(guest).orderBy("createdAt", "desc").limit(50),
+    );
+    if (source.empty) return json({ imported: 0 });
+    // Uma outra aba pode ter alterado a lista depois da revisão.
+    if (
+      source.size !== ids.length ||
+      source.docs.some((doc) => !ids.includes(doc.id))
+    )
+      return conflict();
+    const targets = source.docs.map((doc) => orders(owner).doc(doc.id));
+    const existing = await tx.getAll(...targets);
+    if (existing.some((doc) => doc.exists)) return conflict();
+    source.docs.forEach((doc, index) => {
+      tx.create(targets[index], doc.data());
+      tx.delete(doc.ref);
+    });
+    return json({ imported: source.size });
+  });
+}
+
 async function reserve({ id, owner, show, items, cents }) {
   const order = orders(owner).doc(id);
   const event = events[show];
@@ -86,6 +111,8 @@ export async function runFirestore(operation, data) {
     }
     case "reserve":
       return reserve(data);
+    case "import":
+      return importOrders(data);
     case "history": {
       const history = await orders(data.owner)
         .orderBy("createdAt", "desc")

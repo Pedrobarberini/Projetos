@@ -1,8 +1,29 @@
 import { onRequest } from "firebase-functions/v2/https";
+import { getAuth } from "firebase-admin/auth";
 import { handleApi } from "./api.js";
 import { runFirestore } from "./firestore.js";
 
 const local = process.env.FUNCTIONS_EMULATOR === "true";
+
+async function verifyGoogle(token) {
+  try {
+    const claims = await getAuth().verifyIdToken(token);
+    return claims.firebase.sign_in_provider === "google.com" &&
+      claims.email_verified === true
+      ? claims.uid
+      : null;
+  } catch (error) {
+    if (
+      [
+        "auth/argument-error",
+        "auth/invalid-id-token",
+        "auth/id-token-expired",
+      ].includes(error.code)
+    )
+      return null;
+    throw error;
+  }
+}
 
 export const viuticketApi = onRequest(
   {
@@ -37,7 +58,12 @@ export const viuticketApi = onRequest(
       headers,
       body: req.method === "POST" ? req.rawBody : undefined,
     });
-    const response = await handleApi(request, runFirestore, origins);
+    const response = await handleApi(
+      request,
+      runFirestore,
+      origins,
+      verifyGoogle,
+    );
     res.status(response.status);
     response.headers.forEach((value, name) => res.set(name, value));
     res.end(Buffer.from(await response.arrayBuffer()));

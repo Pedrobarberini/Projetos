@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import config from "../firebase.json" with { type: "json" };
 
 process.env.VITE_API_URL = "/api";
+process.env.VITE_FIREBASE_AUTH = "live";
 await build();
 
 const { hosting } = config;

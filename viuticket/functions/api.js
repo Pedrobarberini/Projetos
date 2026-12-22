@@ -12,16 +12,25 @@ const uuid =
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const error = (status, message) => json({ message }, status);
-async function account(request) {
+async function ownerKey(value) {
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(hash)));
+}
+async function account(request, verifyGoogle) {
   const token = request.headers
     .get("Authorization")
     ?.match(/^Bearer (\S+)$/)?.[1];
-  if (!token || !uuid.test(token)) return null;
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(token),
-  );
-  return btoa(String.fromCharCode(...new Uint8Array(hash)));
+  if (!token) return null;
+  // Preserve o endereço dos pedidos de visitante anteriores à autenticação.
+  if (uuid.test(token))
+    return { owner: await ownerKey(token), signedIn: false };
+  if (!verifyGoogle || token.length > 8192) return null;
+  const uid = await verifyGoogle(token);
+  if (!uid) return null;
+  return { owner: await ownerKey("firebase:" + uid), signedIn: true };
 }
 function validate(data) {
   if (
@@ -76,7 +85,7 @@ async function book(request, storage, owner) {
 
   return storage("reserve", { id, owner, show, items, cents, now, expires });
 }
-async function route(request, storage) {
+async function route(request, storage, verifyGoogle) {
   const { pathname } = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   if (request.method === "GET") {
@@ -84,15 +93,38 @@ async function route(request, storage) {
     if (pathname === "/api/stage") return storage("stage");
     if (pathname === "/api/availability") return storage("availability");
   }
-  if (pathname !== "/api/orders") return error(404, "Rota inexistente.");
-  const owner = await account(request);
-  if (!owner) return error(401, "Sessão inválida.");
+  const importing = pathname === "/api/orders/import";
+  if (!importing && pathname !== "/api/orders")
+    return error(404, "Rota inexistente.");
+  const identity = await account(request, verifyGoogle);
+  if (!identity) return error(401, "Sessão inválida.");
+  const { owner } = identity;
+  if (importing) {
+    if (!identity.signedIn) return error(403, "Entre com o Google.");
+    if (request.method !== "POST") return error(405, "Método não permitido.");
+    if (
+      request.headers.get("Content-Type")?.split(";")[0] !== "application/json"
+    )
+      return error(415, "Use JSON.");
+    const { session, ids } = (await request.json().catch(() => null)) ?? {};
+    if (typeof session !== "string" || !uuid.test(session))
+      return error(400, "Sessão de visitante inválida.");
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length > 50 ||
+      !ids.every((id) => typeof id === "string" && uuid.test(id)) ||
+      new Set(ids).size !== ids.length
+    )
+      return error(400, "Confira a lista de pedidos.");
+    return storage("import", { owner, guest: await ownerKey(session), ids });
+  }
   if (request.method === "GET") return storage("history", { owner });
   if (request.method === "POST") return book(request, storage, owner);
   return error(405, "Método não permitido.");
 }
 
-export async function handleApi(request, storage, allowed = []) {
+export async function handleApi(request, storage, allowed = [], verifyGoogle) {
   const origin = request.headers.get("Origin");
   if (
     origin &&
@@ -102,7 +134,7 @@ export async function handleApi(request, storage, allowed = []) {
     return error(403, "Origem inválida.");
   let response;
   try {
-    const result = await route(request, storage);
+    const result = await route(request, storage, verifyGoogle);
     response = new Response(result.body, { status: result.status });
     for (const name of ["Content-Type", "Cache-Control", "ETag"]) {
       if (result.headers.has(name))

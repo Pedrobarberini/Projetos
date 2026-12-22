@@ -54,8 +54,15 @@ import {
   layout,
   inventory,
   historyForSession,
+  guestSession,
+  importGuestOrders,
   reserve,
 } from "./client.js";
+const loginEnabled = api && import.meta.env?.VITE_FIREBASE_AUTH;
+let auth,
+  user = null,
+  authLoading = !!loginEnabled,
+  switching = false;
 const themeToggle = $("#theme");
 const root = document.documentElement;
 
@@ -225,7 +232,7 @@ function render() {
     (api
       ? `<p>Ao confirmar, você reserva os lugares por ${holdMinutes} minutos. A seleção no mapa ainda não garante a reserva.</p>`
       : "") +
-    `<button class="cta" id="buy" ${cart.size && ready && !pending ? "" : "disabled"}>Continuar ${icon("arrow-right")}</button>`;
+    `<button class="cta" id="buy" ${cart.size && ready && !pending && !authLoading ? "" : "disabled"}>Continuar ${icon("arrow-right")}</button>`;
   $(".preview").onclick = () => {
     setView(false);
     $("article").scrollIntoView({ block: "nearest" });
@@ -427,13 +434,123 @@ $("#help").onclick = () =>
     "Como escolher",
     "<p>Toque nas cadeiras coloridas para selecionar ou remover. Use + e arraste o mapa para aproximar. Em Visão 3D, selecione os lugares na vista geral. Use “Da cadeira” para olhar ao redor e as setas para comparar os assentos. Centralizar devolve a vista ao palco.</p><p>Mapa fictício e vista estimada. A meia-entrada custa 50% do valor.</p>",
   );
-$("#profile").onclick = () =>
-  modal(
-    "Visitante",
-    api
-      ? "<p>Perfil de demonstração. Os pedidos ficam vinculados à sessão deste navegador. A limpeza dos dados do site remove o acesso ao histórico.</p>"
-      : "<p>Perfil de demonstração. Os pedidos ficam salvos neste navegador.</p>",
-  );
+function updateUser(next) {
+  if (next?.uid !== user?.uid) {
+    historyList = [];
+    if (!switching) {
+      if ($("dialog").open) $("dialog").close();
+      $("#body").replaceChildren();
+    }
+  }
+  user = next;
+  const profile = $("#profile");
+  const label = user?.displayName || user?.email || "Minha conta";
+  profile.textContent = user
+    ? label
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((word) => word.charAt(0))
+        .join("")
+        .toUpperCase()
+    : "Entrar";
+  profile.classList.toggle("sign-in", !user);
+  profile.title = user ? label : "Entrar com o Google";
+  profile.setAttribute("aria-label", user ? "Minha conta" : "Entrar");
+}
+async function configureLogin() {
+  $("#profile").disabled = $("#orders").disabled = true;
+  $("#profile").textContent = "…";
+  try {
+    const { startAuth } = await import("./auth.js");
+    auth = await startAuth(updateUser);
+  } catch {
+    auth = null;
+  }
+  authLoading = false;
+  updateUser(auth?.current() ?? null);
+  $("#profile").disabled = $("#orders").disabled = false;
+  render();
+}
+function loginBlock() {
+  if (!loginEnabled || user) return "";
+  if (!auth)
+    return '<p role="alert">Login indisponível. Recarregue a página para tentar novamente. Como visitante, seu histórico fica neste navegador.</p>';
+  return '<button class="google" id="googleLogin"><img alt="">Entrar com o Google</button><p class="auth-error" role="alert"></p>';
+}
+function bindLogin(after) {
+  const button = $("#googleLogin");
+  if (!button) return;
+  button.querySelector("img").src = auth.logo;
+  button.onclick = async () => {
+    if (switching) return;
+    const message = $(".auth-error");
+    message.textContent = "";
+    switching = button.disabled = true;
+    const confirm = $("#confirm");
+    if (confirm) confirm.disabled = true;
+    try {
+      await auth.login();
+      updateUser(auth.current());
+      if (button.isConnected && $("dialog").open && user) after();
+    } catch (err) {
+      message.textContent =
+        err.code === "auth/popup-blocked"
+          ? "Permita janelas pop-up para entrar com o Google."
+          : err.code === "auth/popup-closed-by-user"
+            ? "Login cancelado. Você pode tentar novamente."
+            : "Não foi possível entrar. Confira sua conexão e tente novamente.";
+    } finally {
+      switching = button.disabled = false;
+      if (confirm) confirm.disabled = false;
+    }
+  };
+}
+function accountName() {
+  // Dados fornecidos pelo perfil entram apenas como texto.
+  if (user && $(".account-name"))
+    $(".account-name").textContent =
+      user.email || user.displayName || "Minha conta";
+}
+function profilePanel() {
+  if (user) {
+    modal(
+      "Minha conta",
+      '<p class="account-name"></p><p>Use esta conta do Google em outro dispositivo para acessar suas reservas.</p>' +
+        '<button id="myTickets" class="cta">Meus ingressos</button><button id="logout" class="choice">Sair da conta</button><p role="alert" class="auth-error"></p>',
+    );
+    accountName();
+    $("#myTickets").onclick = () => $("#orders").click();
+    $("#logout").onclick = async () => {
+      const button = $("#logout");
+      button.disabled = true;
+      try {
+        await auth.logout();
+        updateUser(null);
+      } catch {
+        button.disabled = false;
+        if (button.isConnected)
+          $(".auth-error").textContent =
+            "Não foi possível sair. Tente novamente.";
+      }
+    };
+  } else if (loginEnabled) {
+    modal(
+      "Suas reservas",
+      "<p>Entre para ver suas reservas em qualquer dispositivo. Se já reservou como visitante, você poderá transferir os pedidos deste navegador em Meus ingressos.</p>" +
+        loginBlock(),
+    );
+    bindLogin(() => $("#orders").click());
+  } else {
+    modal(
+      "Visitante",
+      api
+        ? "<p>Perfil de demonstração. Os pedidos ficam vinculados à sessão deste navegador. A limpeza dos dados do site remove o acesso ao histórico.</p>"
+        : "<p>Perfil de demonstração. Os pedidos ficam salvos neste navegador.</p>",
+    );
+  }
+}
+$("#profile").onclick = profilePanel;
 function reservationTime(order) {
   if (!api || !Number.isFinite(order.createdAt)) return "";
   const until = order.createdAt + holdMinutes * 60000;
@@ -457,28 +574,91 @@ const summary = (o) =>
   "</p>" +
   reservationTime(o) +
   "</div>";
+async function offerImport(current) {
+  const session = guestSession();
+  const slot = $("#importSlot");
+  if (!session || !slot) return;
+  let guests;
+  try {
+    guests = await historyForSession();
+  } catch {
+    if (slot.isConnected)
+      slot.textContent = "Não foi possível verificar os pedidos de visitante.";
+    return;
+  }
+  if (
+    !guests.length ||
+    !slot.isConnected ||
+    current !== user ||
+    session !== guestSession()
+  )
+    return;
+  slot.innerHTML =
+    '<button class="choice" id="importReview">Trazer reservas deste navegador (' +
+    guests.length +
+    ")</button>";
+  $("#importReview").onclick = () => {
+    modal(
+      "Transferir reservas?",
+      '<p>Confirme que estes pedidos são seus. Eles serão movidos do perfil de visitante para a conta abaixo, sem alterar os prazos.</p><p class="account-name"></p>' +
+        guests.map(summary).join("") +
+        '<button class="cta" id="importConfirm">Transferir para minha conta</button><p role="alert" class="auth-error"></p>',
+    );
+    accountName();
+    $("#importConfirm").onclick = async () => {
+      const button = $("#importConfirm");
+      button.disabled = true;
+      try {
+        if (current !== user) return;
+        await importGuestOrders(current, session, guests);
+        if (current === user && button.isConnected && $("dialog").open)
+          $("#orders").click();
+      } catch {
+        button.disabled = false;
+        if (button.isConnected)
+          $(".auth-error").textContent =
+            "Não foi possível transferir. Reabra Meus ingressos e confira os pedidos.";
+      }
+    };
+  };
+}
 $("#orders").onclick = async () => {
+  const current = user;
   if (api) {
     modal("Meus ingressos", "<p>Consultando pedidos…</p>");
     const heading = $("#body h2");
     try {
-      historyList = await historyForSession();
+      const orders =
+        loginEnabled && !current && !guestSession()
+          ? []
+          : await historyForSession(current);
+      if (!heading.isConnected || !$("dialog").open || current !== user) return;
+      historyList = orders;
     } catch {
       if (heading === $("#body h2"))
         heading.nextElementSibling.textContent =
           "Falha ao consultar pedidos. Tente novamente.";
       return;
     }
-    if (!heading.isConnected || !$("dialog").open) return;
   }
   modal(
     "Meus ingressos",
-    "<p>Demonstração • Sem validade para entrada</p>" +
+    (current
+      ? '<p class="account-name"></p><div id="importSlot"></div>'
+      : loginEnabled
+        ? "<p>Como visitante, você vê apenas as reservas deste navegador. Entre para acessar sua conta.</p>" +
+          loginBlock()
+        : "") +
+      "<p>Demonstração • Sem validade para entrada</p>" +
       (historyList.map(summary).join("") || "Nenhum pedido ainda."),
   );
+  accountName();
+  if (current) await offerImport(current);
+  else bindLogin(() => $("#orders").click());
 };
 function checkout() {
-  if (!ready || pending || !cart.size) return;
+  if (!ready || pending || authLoading || !cart.size) return;
+  const current = user;
   // Não deixe uma consulta em andamento alterar o pedido já em revisão.
   refreshing = null;
   const order = { show, ids: [...cart.keys()], total: total() };
@@ -497,24 +677,39 @@ function checkout() {
         ? " Os lugares ficam ocupados por " + holdMinutes + " minutos."
         : "") +
       "</p>" +
-      '<p id="notice" role="alert"></p><button class="cta" id="confirm">Confirmar simulação</button>',
+      (current
+        ? '<p>Salvar na conta</p><p class="account-name"></p>'
+        : loginEnabled
+          ? "<p>Entre para acessar a reserva em outros dispositivos ou confirme como visitante neste navegador.</p>" +
+            loginBlock()
+          : "") +
+      '<p id="notice" role="alert"></p><button class="cta" id="confirm">' +
+      (loginEnabled && !current
+        ? "Confirmar como visitante"
+        : "Confirmar simulação") +
+      "</button>",
   );
+  accountName();
+  bindLogin(checkout);
   const dialog = $("dialog"),
     confirm = $("#confirm");
   confirm.onclick = async () => {
-    if (pending) return;
+    if (pending || switching || current !== user) return;
     let receipt = order;
     if (api) {
       pending = true;
+      const login = $("#googleLogin");
+      if (login) login.disabled = true;
       confirm.disabled = $("#close").disabled = true;
       dialog.oncancel = (e) => e.preventDefault();
       confirm.textContent = "Confirmando…";
       try {
-        receipt = await reserve(payload);
+        receipt = await reserve(payload, current);
         holds.push(
           ...receipt.ids.map((seat) => ({ show: receipt.show, seat })),
         );
       } catch (err) {
+        if (current !== user) return;
         if (err.status === 409) {
           await refresh(true);
           modal(
@@ -523,16 +718,24 @@ function checkout() {
           );
         } else {
           $("#notice").textContent =
-            "Não foi possível confirmar. Consulte Meus ingressos ou tente novamente.";
+            err.status === 401
+              ? "Sua sessão expirou. Entre novamente pela sua conta."
+              : "Não foi possível confirmar. Consulte Meus ingressos ou tente novamente.";
           confirm.textContent = "Tentar novamente";
         }
         return;
       } finally {
         pending = false;
+        if (login) login.disabled = false;
         confirm.disabled = $("#close").disabled = false;
         dialog.oncancel = null;
         render();
       }
+    }
+    if (current !== user) {
+      cart.clear();
+      render();
+      return;
     }
     historyList.unshift(receipt);
     let saved = true;
@@ -632,6 +835,7 @@ function draw(moving = false) {
 }
 window.onresize = () => updateVenue();
 render();
+if (loginEnabled) configureLogin();
 if (api) {
   $("#status").hidden = false;
   $("#retry").onclick = () => refresh(true);
