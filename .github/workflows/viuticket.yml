@@ -33,6 +33,10 @@ jobs:
         with:
           package_json_file: viuticket/package.json
       - run: pnpm install --frozen-lockfile
+      - name: Conferir a sintaxe dos scripts de publicação
+        run: |
+          bash -n scripts/configurar-actions.sh
+          bash -n scripts/firebase-demo.sh
       - name: Mapa 2D, visão 3D, pedidos e reservas
         run: pnpm test
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Vincula apenas o Hosting da ViuTicket ao workflow oficial. Não cria chaves.
+# Vincula o Hosting e a consulta da rota da API ao workflow oficial.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,6 +28,11 @@ echo "Projeto selecionado: $project ($number)"
 sa="$account@$project.iam.gserviceaccount.com"
 cloud() { gcloud --project="$project" --quiet "$@"; }
 cloud services enable iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com firebasehosting.googleapis.com
+region=southamerica-east1
+service=viuticketapi
+route_role=viuticketHostingRoute
+cloud run services describe "$service" --region="$region" --format=none ||
+  die "Publique a função de reservas antes de configurar a rota do Hosting."
 
 if ! cloud iam service-accounts describe "$sa" >/dev/null 2>&1; then
   cloud iam service-accounts create "$account" --display-name="ViuTicket Hosting via GitHub"
@@ -51,6 +56,15 @@ fi
 member="principalSet://iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/attribute.repository_id/$repo_id"
 cloud iam service-accounts add-iam-policy-binding "$sa" --role=roles/iam.workloadIdentityUser --member="$member" --condition=None --format=none
 cloud projects add-iam-policy-binding "$project" --role=roles/firebasehosting.admin --member="serviceAccount:$sa" --condition=None --format=none
+# Para publicar a rota, o Hosting verifica os metadados do serviço no Cloud Run.
+if ! cloud iam roles describe "$route_role" --format=none 2>/dev/null; then
+  cloud iam roles create "$route_role" --title="ViuTicket Hosting Route" \
+    --permissions=run.services.get --stage=GA --format=none
+fi
+permissions=$(cloud iam roles describe "$route_role" --format='value(includedPermissions)')
+[[ "$permissions" == run.services.get ]] || die "O papel da rota tem permissões inesperadas."
+cloud run services add-iam-policy-binding "$service" --region="$region" \
+  --role="projects/$project/roles/$route_role" --member="serviceAccount:$sa" --condition=None --format=none
 echo "Conexão do Google configurada. Identificadores públicos:"
 echo "VIUTICKET_PROJECT_ID=$project"
 echo "VIUTICKET_PROJECT_NUMBER=$number"

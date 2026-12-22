@@ -60,7 +60,9 @@ A função `viuticketApi` usa Node.js 24, de zero a três instâncias e tempo li
 
 O [fluxo ViuTicket](https://github.com/Pedrobarberini/Projetos/actions/workflows/viuticket.yml) testa pull requests para a `main`, envios à `main` que alteram a ViuTicket e execuções manuais. Publicações exigem a revisão atual da `main`, os testes aprovados e as variáveis de repositório `VIUTICKET_PROJECT_ID` e `VIUTICKET_PROJECT_NUMBER`. Pull requests não recebem acesso ao Google.
 
-O fluxo verifica a API já publicada, envia o pacote conectado de `pnpm run build:live` e testa o HTML, todos os arquivos em `dist/assets/` e as rotas públicas. O artefato `viuticket-hosting` fica disponível por sete dias. A configuração gerada aponta `/api/**` para o serviço Cloud Run da função em São Paulo. A conta `viuticket-hosting` possui apenas `roles/firebasehosting.admin`. O Actions não publica o código da função ou as regras.
+O fluxo verifica a API já publicada, envia o pacote conectado de `pnpm run build:live` e testa o HTML, todos os arquivos em `dist/assets/` e as rotas públicas. O artefato `viuticket-hosting` fica disponível por sete dias. A configuração gerada aponta `/api/**` para o serviço Cloud Run da função em São Paulo.
+
+A conta `viuticket-hosting` tem `roles/firebasehosting.admin` no projeto. Para o Hosting validar a rota durante a publicação, o papel personalizado `viuticketHostingRoute` concede apenas `run.services.get` no serviço `viuticketapi`. O Actions não pode editar a função, acessar diretamente o banco ou publicar regras. Se o serviço for excluído e recriado, restaure o vínculo antes de publicar o site.
 
 O vínculo OIDC existente usa Workload Identity Federation. A condição valida os IDs do repositório e do proprietário, o arquivo do workflow, os eventos e a branch. Para conferir ou restaurar o vínculo pelo Google Cloud Shell, use `bash scripts/configurar-actions.sh viuticket-286d25af0e`. Não crie outro projeto nem gere uma chave.
 
