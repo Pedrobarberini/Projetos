@@ -11,7 +11,14 @@ const { public: directory, ignore, headers } = config.hosting;
 if (directory !== "dist") throw new Error("A demonstração só publica dist/.");
 const { hosting, ui } = config.emulators;
 const demo = {
-  hosting: { public: directory, ignore, headers },
+  hosting: {
+    public: directory,
+    ignore,
+    headers,
+    rewrites: config.hosting.rewrites.filter(
+      (rule) => rule.destination === "/index.html",
+    ),
+  },
   emulators: { hosting, ui },
 };
 const file = "firebase.demo.generated.json";

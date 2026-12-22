@@ -1,5 +1,7 @@
 import "@fontsource-variable/manrope";
 import "./style.css";
+import "./events.css";
+import { startEvents } from "./events.js";
 import {
   createIcons,
   Ticket,
@@ -16,6 +18,10 @@ import {
   ArrowRight,
   Eye,
   Clock,
+  Sparkles,
+  ChevronLeft,
+  ChevronRight,
+  Search,
 } from "lucide";
 import { mapSeat, stagePath, clamp } from "./venue.js";
 import { createView } from "./venue-view.js";
@@ -38,6 +44,10 @@ const $ = (s) => document.querySelector(s),
         ArrowRight,
         Eye,
         Clock,
+        Sparkles,
+        ChevronLeft,
+        ChevronRight,
+        Search,
       },
     });
 import {
@@ -152,7 +162,8 @@ function cleanCart() {
 }
 cleanCart();
 function render() {
-  $("h1").textContent = shows[show];
+  if ($("#booking").hidden) return;
+  $("#bookingTitle").textContent = shows[show];
   $("#meta").innerHTML =
     "<span>" +
     icon("calendar-days") +
@@ -388,47 +399,6 @@ function modal(title, html) {
   $("dialog").showModal();
 }
 $("#close").onclick = () => $("dialog").close();
-$("#brand").onclick =
-  $("#events").onclick =
-  $("#back").onclick =
-    () => {
-      modal(
-        "Eventos em São Paulo",
-        '<input placeholder="Buscar evento" type="search">' +
-          shows
-            .map(
-              (s, i) =>
-                `<button class="choice" data-show="${i}">${s}<small>${dates[i]}</small></button>`,
-            )
-            .join(""),
-      );
-      $("input").oninput = (e) =>
-        document
-          .querySelectorAll(".choice")
-          .forEach(
-            (b) =>
-              (b.style.display = b.textContent
-                .toLowerCase()
-                .includes(e.target.value.toLowerCase())
-                ? "flex"
-                : "none"),
-          );
-      document.querySelectorAll(".choice").forEach(
-        (b) =>
-          (b.onclick = () => {
-            if (show != b.dataset.show) {
-              show = +b.dataset.show;
-              cart.clear();
-              focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
-              view = false;
-              angle = tilt = 0;
-              $("#reset").click();
-              render();
-            }
-            $("dialog").close();
-          }),
-      );
-    };
 $("#help").onclick = () =>
   modal(
     "Como escolher",
@@ -800,22 +770,11 @@ async function refresh(initial = false) {
     if (request === refreshing) refreshing = null;
   }
 }
-const photo = new Image();
-
-if (api) {
-  photo.crossOrigin = "anonymous";
-  photo.onerror = () => {
-    photo.onerror = null;
-    photo.src = new URL("./show.jpg", import.meta.url);
-  };
-  photo.onload = () => {
-    $(".photo").style.backgroundImage = 'url("' + photo.src + '")';
-  };
-  photo.src = api + "/stage";
-} else photo.src = new URL("./show.jpg", import.meta.url);
-const venue = createView();
+let venue;
 function updateVenue() {
+  if ($("#booking").hidden) return;
   if (!$(".preview canvas")?.clientWidth && !sceneCanvas.clientWidth) return;
+  venue ??= createView();
   const css = window.getComputedStyle(root);
   const palette = colors.slice(0, 4).map((name) => {
     const hex = css.getPropertyValue(name.slice(4, -1)).trim();
@@ -829,19 +788,49 @@ function updateVenue() {
   draw();
 }
 function draw(moving = false) {
+  if (!venue || $("#booking").hidden) return;
   if (view)
     venue.draw(sceneCanvas, focus, cart, overview, angle, tilt, false, moving);
   if (!moving) venue.draw($(".preview canvas"), focus, cart, false, 0, 0, true);
 }
 window.onresize = () => updateVenue();
-render();
+startEvents({
+  icons,
+  onPage(index, cover) {
+    refreshing = null;
+    if ($("dialog").open && !pending) $("dialog").close();
+    if (index === null) return;
+    if (index !== show) {
+      show = index;
+      cart.clear();
+      focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
+      view = false;
+      angle = tilt = 0;
+      $("#reset").click();
+    }
+    $(".photo").style.backgroundImage = 'url("' + cover + '")';
+    if (api) {
+      ready = false;
+      $("#statusText").textContent = "Consultando a bilheteria…";
+      $("#status").hidden = false;
+      $("#retry").hidden = true;
+      refresh(true);
+    }
+    render();
+  },
+});
 if (loginEnabled) configureLogin();
 if (api) {
-  $("#status").hidden = false;
   $("#retry").onclick = () => refresh(true);
-  refresh(true);
   const sync = () => {
-    if (ready && !pending && !document.hidden && !$("dialog").open) refresh();
+    if (
+      !$("#booking").hidden &&
+      ready &&
+      !pending &&
+      !document.hidden &&
+      !$("dialog").open
+    )
+      refresh();
   };
   window.addEventListener("focus", sync);
   document.addEventListener("visibilitychange", sync);

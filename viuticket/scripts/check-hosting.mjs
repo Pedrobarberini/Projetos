@@ -4,7 +4,7 @@ import { join, relative, sep } from "node:path";
 import { checkService } from "./check-service.mjs";
 
 const site = new URL(process.argv[2]);
-async function check(path) {
+async function check(path, local = path) {
   const url = new URL(path, site);
   assert.equal(url.origin, site.origin);
   const response = await fetch(url, {
@@ -14,12 +14,18 @@ async function check(path) {
   assert.equal(response.status, 200, path);
   const actual = Buffer.from(await response.arrayBuffer());
   const expected = await readFile(
-    path === "/" ? "dist/index.html" : "dist" + path,
+    local === "/" ? "dist/index.html" : "dist" + local,
   );
   assert.ok(actual.equals(expected), "Versão diferente em " + path);
   return actual.toString("utf8");
 }
 const html = await check("/");
+assert.match(html, /Eventos em São Paulo/);
+await Promise.all(
+  ["/eventos", "/evento/aurora-live-tour", "/evento/festival-neon/lugares"].map(
+    (path) => check(path, "/"),
+  ),
+);
 assert.match(html, /ViuTicket/);
 assert.match(html, /Visão 3D/);
 const paths = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(
@@ -40,7 +46,7 @@ const files = assets
   );
 for (const path of paths)
   assert.ok(files.includes(path), "Arquivo ausente: " + path);
-await Promise.all(files.map(check));
+await Promise.all(files.map((path) => check(path)));
 console.log(`HTML e ${files.length} arquivos conferidos em ${site.href}`);
 if (process.argv.includes("--connected")) {
   await checkService(site.origin);

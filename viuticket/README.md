@@ -4,6 +4,14 @@ Demonstração de bilheteria com 240 lugares, seleção 2D e vista 3D estimada. 
 
 [Abrir a demonstração no Firebase Hosting](https://viuticket-286d25af0e.web.app/). As reservas confirmadas valem por 15 minutos. Todos os visitantes do evento veem os lugares ocupados. O histórico fica vinculado à conta Google ou à sessão de visitante.
 
+## Agenda de eventos
+
+A página inicial e a [agenda](https://viuticket-286d25af0e.web.app/eventos) mostram a programação de São Paulo. Pesquise por nome ou local, filtre por estilo e abra um cartão ou um destaque. Cada apresentação tem uma página própria, com data, horário, local e valores de inteira e meia-entrada. **Escolher lugares** abre o mapa 2D e a vista 3D. Os links de [detalhes](https://viuticket-286d25af0e.web.app/evento/aurora-live-tour) e de [lugares](https://viuticket-286d25af0e.web.app/evento/aurora-live-tour/lugares) podem ser compartilhados. Nenhuma seleção de poltronas ou informação de conta é enviada no link.
+
+O catálogo usa a ordem dos eventos em `functions/catalog.js`, que também identifica as reservas no banco. Preserve os índices ao acrescentar apresentações. Em `events.js`, cada evento recebe um endereço, um estilo musical, uma descrição e imagens. A agenda e os detalhes dispensam consultas ao inventário. Apenas o mapa aberto atualiza as reservas periodicamente.
+
+As fotos ilustrativas são do Unsplash e estão incluídas no pacote da interface. Veja o [destaque](https://unsplash.com/photos/silhouette-of-woman-singing-on-stage-lds8U6yTP9w) e as capas de [Aurora Live Tour](https://images.unsplash.com/photo-1506157786151-b8491531f063), [Horizonte Acústico](https://images.unsplash.com/photo-1510915361894-db8b60106cb1) e [Festival Neon](https://images.unsplash.com/photo-1470225620780-dba8ba36b745).
+
 ## Acessar reservas em outro dispositivo
 
 1. Selecione **Entrar** no cabeçalho ou na revisão do pedido e escolha **Entrar com o Google**. A seleção de lugares é mantida. Confira a conta indicada antes de confirmar a simulação.

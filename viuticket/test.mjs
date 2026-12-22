@@ -18,7 +18,7 @@ async function until(fn) {
 if (online) {
   globalThis.fetch = (url, opts) => mf.dispatchFetch(url, opts);
 }
-const window = new Window();
+const window = new Window({ url: "https://localhost/" });
 try {
   for (let key of [
     "window",
@@ -54,7 +54,7 @@ try {
       ),
     },
     bundle: true,
-    loader: { ".svg": "dataurl" },
+    loader: { ".svg": "dataurl", ".jpg": "dataurl" },
     format: "esm",
     write: false,
   });
@@ -65,6 +65,32 @@ try {
     console.log(e.message);
     throw new Error(e.message);
   });
+  assert.ok(!$("#agenda").hidden && $("#booking").hidden);
+  assert.equal(document.querySelectorAll(".show-card").length, 3);
+  $("#nextShow").click();
+  assert.match($("#featured").textContent, /Horizonte Acústico/);
+  $("#previousShow").click();
+  const query = (value) => {
+    $("#eventSearch").value = value;
+    $("#eventSearch").dispatchEvent(new window.Event("input"));
+  };
+  query("acustico");
+  assert.equal(document.querySelectorAll(".show-card:not([hidden])").length, 1);
+  $('[data-genre="3"]').click();
+  assert.equal($("#noEvents").hidden, false);
+  $("#clearSearch").click();
+  assert.equal(document.querySelectorAll(".show-card:not([hidden])").length, 3);
+  $('[href="/evento/horizonte-acustico"]').click();
+  assert.equal($("#detailTitle").textContent, "Horizonte Acústico");
+  assert.equal(window.location.pathname, "/evento/horizonte-acustico");
+  $("#detail .catalog-back").click();
+  assert.equal($("#agenda").hidden, false);
+  assert.equal($("dialog").open, false);
+  $("#featured .show-action").click();
+  assert.equal($("#detailTitle").textContent, "Aurora Live Tour");
+  $("#detail .show-action").click();
+  assert.equal(window.location.pathname, "/evento/aurora-live-tour/lugares");
+  assert.equal($("#booking").hidden, false);
   await until(() => !$("#buy").disabled);
   assert.match($(".total").textContent, /480/);
   const theme = $("#theme");
@@ -138,6 +164,18 @@ try {
     assert.match($("#statusText").textContent, /Outra pessoa reservou F10/);
   } else assert.equal(JSON.parse(localStorage.viuticketDemo)[0].total, 120);
   assert.equal($('[data-i="110"]'), null);
+  $("#back").click();
+  assert.equal(window.location.pathname, "/eventos");
+  assert.equal($("#agenda").hidden, false);
+  assert.equal($("dialog").open, false);
+  $('[href="/evento/festival-neon"]').click();
+  $("#detail .show-action").click();
+  await until(() => $("#status").hidden);
+  assert.equal($("#bookingTitle").textContent, "Festival Neon");
+  assert.equal($(".count").textContent, "0");
+  assert.ok($('[data-i="110"]'));
+  $("#brand").click();
+  assert.equal($("#agenda").hidden, false);
   console.log(
     online
       ? "Interface com D1 e R2 verificada"

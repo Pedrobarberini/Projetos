@@ -4,14 +4,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#0C1120" />
-    <title>ViuTicket • Ingressos</title>
+    <title>Eventos em São Paulo • ViuTicket</title>
     <meta
       name="description"
-      content="Escolha uma poltrona no mapa da ViuTicket e confira a vista estimada do palco em 3D. Simule seu pedido sem cobrança ou emissão de ingressos."
+      content="Explore a agenda de shows em São Paulo, escolha sua poltrona e confira a vista estimada do palco em 3D. Simule seu pedido sem cobrança ou emissão de ingressos."
     />
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="ViuTicket • Veja o palco da sua poltrona" />
+    <meta
+      property="og:title"
+      content="ViuTicket • Veja o palco da sua poltrona"
+    />
     <meta
       property="og:description"
       content="Explore o mapa de 240 lugares e compare a vista em 3D de cada poltrona. Esta demonstração não realiza cobranças nem emite ingressos."
@@ -118,65 +121,107 @@
       </nav>
     </header>
     <main>
-      <section class="hero">
-        <div class="photo"></div>
-        <div class="info">
-          <button id="back">
-            <i data-lucide="arrow-left"></i> Todos os eventos
-          </button>
-          <h1></h1>
-          <div id="meta"></div>
+      <section id="agenda" aria-labelledby="agendaTitle">
+        <div
+          class="spotlight"
+          role="region"
+          aria-label="Eventos em destaque"
+          aria-roledescription="carrossel"
+        >
+          <div id="featured" aria-live="polite" aria-atomic="true"></div>
+          <div class="slide-controls">
+            <button id="previousShow" aria-label="Destaque anterior">
+              <i data-lucide="chevron-left"></i>
+            </button>
+            <div id="slideDots"></div>
+            <button id="nextShow" aria-label="Próximo destaque">
+              <i data-lucide="chevron-right"></i>
+            </button>
+          </div>
+        </div>
+        <div class="agenda-heading">
+          <h1 tabindex="-1" id="agendaTitle">Eventos em São Paulo</h1>
+          <label class="show-search">
+            <i data-lucide="search"></i>
+            <input
+              id="eventSearch"
+              type="search"
+              autocomplete="off"
+              aria-label="Buscar eventos"
+              placeholder="Buscar evento ou local"
+            />
+          </label>
+        </div>
+        <div id="genres" role="group" aria-label="Estilo musical"></div>
+        <div id="showList"></div>
+        <div id="noEvents" role="status" hidden>
+          <h2>Nenhum evento encontrado</h2>
+          <p>Tente outro nome ou escolha um estilo diferente.</p>
+          <button id="clearSearch">Limpar filtros</button>
         </div>
       </section>
-      <div hidden id="status" role="status">
-        <span id="statusText">Consultando a bilheteria…</span
-        ><button id="retry" hidden>Tentar novamente</button>
-      </div>
-      <div class="grid">
-        <article>
-          <div class="bar">
-            <h2>Escolha seus lugares</h2>
-            <div class="tabs">
-              <button id="flat"><i data-lucide="grid-2x2"></i>Mapa 2D</button
-              ><button id="depth"><i data-lucide="box"></i>Visão 3D</button>
-            </div>
+      <section id="detail" hidden aria-labelledby="detailTitle"></section>
+      <section id="booking" hidden aria-labelledby="bookingTitle">
+        <section class="hero">
+          <div class="photo"></div>
+          <div class="info">
+            <button id="back">
+              <i data-lucide="arrow-left"></i> Todos os eventos
+            </button>
+            <h1 id="bookingTitle" tabindex="-1"></h1>
+            <div id="meta"></div>
           </div>
-          <div id="map">
-            <div id="plot"></div>
-            <div class="zoom">
-              <button id="plus" aria-label="Aumentar">+</button
-              ><button id="minus" aria-label="Diminuir">−</button
-              ><button id="reset" aria-label="Centralizar">
-                <i data-lucide="maximize"></i>
-              </button>
+        </section>
+        <div hidden id="status" role="status">
+          <span id="statusText">Consultando a bilheteria…</span
+          ><button id="retry" hidden>Tentar novamente</button>
+        </div>
+        <div class="grid">
+          <article>
+            <div class="bar">
+              <h2>Escolha seus lugares</h2>
+              <div class="tabs">
+                <button id="flat"><i data-lucide="grid-2x2"></i>Mapa 2D</button
+                ><button id="depth"><i data-lucide="box"></i>Visão 3D</button>
+              </div>
             </div>
-          </div>
-          <div id="scene" hidden>
-            <div class="viewbar">
-              <div class="modes" role="group" aria-label="Ângulo de visão">
-                <button id="overall">Vista geral</button>
-                <button id="fromSeat">
-                  <i data-lucide="eye"></i>Da cadeira
+            <div id="map">
+              <div id="plot"></div>
+              <div class="zoom">
+                <button id="plus" aria-label="Aumentar">+</button
+                ><button id="minus" aria-label="Diminuir">−</button
+                ><button id="reset" aria-label="Centralizar">
+                  <i data-lucide="maximize"></i>
                 </button>
               </div>
-              <button
-                id="centerView"
-                title="Centralizar vista"
-                aria-label="Centralizar vista"
-              >
-                <i data-lucide="maximize"></i>
-              </button>
             </div>
-            <canvas tabindex="0" aria-describedby="hint"></canvas>
-            <div class="sceneFoot">
-              <small id="hint"></small>
-              <div id="controls"></div>
+            <div id="scene" hidden>
+              <div class="viewbar">
+                <div class="modes" role="group" aria-label="Ângulo de visão">
+                  <button id="overall">Vista geral</button>
+                  <button id="fromSeat">
+                    <i data-lucide="eye"></i>Da cadeira
+                  </button>
+                </div>
+                <button
+                  id="centerView"
+                  title="Centralizar vista"
+                  aria-label="Centralizar vista"
+                >
+                  <i data-lucide="maximize"></i>
+                </button>
+              </div>
+              <canvas tabindex="0" aria-describedby="hint"></canvas>
+              <div class="sceneFoot">
+                <small id="hint"></small>
+                <div id="controls"></div>
+              </div>
             </div>
-          </div>
-          <footer></footer>
-        </article>
-        <aside></aside>
-      </div>
+            <footer></footer>
+          </article>
+          <aside></aside>
+        </div>
+      </section>
     </main>
     <dialog>
       <button id="close" aria-label="Fechar">×</button>

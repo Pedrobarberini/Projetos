@@ -41,6 +41,10 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/evento{,s}{,/**}",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
       }
     ],
     "rewrites": [
@@ -50,7 +54,9 @@
           "functionId": "viuticketApi",
           "region": "southamerica-east1"
         }
-      }
+      },
+      { "source": "/eventos", "destination": "/index.html" },
+      { "source": "/evento/**", "destination": "/index.html" }
     ]
   },
   "firestore": {
