@@ -1,0 +1,130 @@
+import {
+  dates,
+  shows,
+  prices,
+  seats,
+  holdMinutes,
+} from "./functions/catalog.js";
+import { program, place, venue, sectors } from "./events.js";
+import { serverNow } from "./client.js";
+
+const reais = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+export const money = (n) => reais.format(n);
+const seatNames = (o) => o.ids.map((i) => seats[i].id).join(", ");
+
+// A planta tem corredores entre os blocos. Não junte lugares separados por um deles.
+export function suggestSeats(layout, zone, count, unavailable) {
+  let best = [],
+    distance = Infinity;
+  for (const first of layout) {
+    if (first.zone !== zone) continue;
+    const group = layout.slice(first.i, first.i + count);
+    if (
+      group.length !== count ||
+      group.some(
+        (s, j) =>
+          s.r !== first.r || s.x - first.x > j + 0.01 || unavailable(s.i),
+      )
+    )
+      continue;
+    const center = Math.abs((first.x + group.at(-1).x) / 2);
+    if (center < distance) {
+      best = group.map((s) => s.i);
+      distance = center;
+    }
+  }
+  return best;
+}
+
+function eventHeading(o) {
+  return `<div class="pass-head"><img src="${program[o.show].cover}" alt="">
+    <div><strong>${shows[o.show]}</strong><small>${dates[o.show]} · 21h</small>
+    <small>${venue} · ${place}</small></div></div>`;
+}
+
+function totalLine(o) {
+  return `<div class="row pass-total"><b>Total simulado</b><strong>${money(o.total)}</strong></div>`;
+}
+
+export function review(o, cart) {
+  return `<div class="pass">${eventHeading(o)}
+    ${o.ids
+      .map((i) => {
+        const { id, zone } = seats[i];
+        const rate = cart.get(i);
+        return `<div class="row pass-seat"><div><b>${sectors[zone]} · ${id}</b>
+        <small>${rate === 1 ? "Inteira" : "Meia-entrada"}</small></div>
+        <b>${money(prices[zone] * rate)}</b></div>`;
+      })
+      .join("")}
+    ${totalLine(o)}</div>`;
+}
+
+function status(o) {
+  return Number.isFinite(o.createdAt)
+    ? `<div class="pass-status" data-until="${o.createdAt + holdMinutes * 60000}"></div>`
+    : "";
+}
+
+export function summary(o) {
+  return `<div class="pass">${eventHeading(o)}${status(o)}
+    <div class="row pass-summary"><b>${seatNames(o)}</b><strong>${money(o.total)}</strong></div></div>`;
+}
+
+export function proof(o) {
+  const code = /^[a-f0-9]{8}-/i.test(o.id)
+    ? "VT-" + o.id.slice(0, 8).toUpperCase()
+    : "";
+  const date = Number.isFinite(o.createdAt)
+    ? new Date(o.createdAt).toLocaleString("pt-BR")
+    : "";
+  const lines = sectors.map((name, zone) => {
+    const ids = o.ids.filter((i) => seats[i].zone === zone);
+    return ids.length
+      ? `<div class="row pass-seat"><b>${name}</b><strong>${seatNames({ ids })}</strong></div>`
+      : "";
+  });
+  return `<div class="pass proof">${eventHeading(o)}${status(o)}
+    ${lines.join("")}${totalLine(o)}
+    <div class="pass-stub"><b>ViuTicket · ${code || "Demonstração"}</b><small>${date}</small>
+    <small>Simulação sem cobrança. Não vale para entrada.</small></div></div>`;
+}
+
+// Um único relógio por diálogo, inclusive no histórico com vários pedidos.
+let timer;
+export function stopClock() {
+  window.clearInterval(timer);
+}
+export function startClock() {
+  stopClock();
+  const counters = [...document.querySelectorAll("#body [data-until]")];
+  const tick = () => {
+    const now = serverNow();
+    let running = false;
+    for (const el of counters) {
+      if (el.classList.contains("expired")) continue;
+      const until = Number(el.dataset.until);
+      // O cabeçalho HTTP Date tem precisão de segundos.
+      const left = Math.min(holdMinutes * 60, Math.ceil((until - now) / 1000));
+      if (left <= 0) {
+        el.classList.add("expired");
+        el.textContent = "Reserva encerrada";
+        continue;
+      }
+      running = true;
+      if (!el.firstElementChild) {
+        const time = new Date(until).toLocaleTimeString("pt-BR");
+        el.innerHTML = `Reserva até ${time}<b role="timer" aria-label="Tempo restante"></b>`;
+      }
+      el.firstElementChild.textContent = [Math.floor(left / 60), left % 60]
+        .map((n) => String(n).padStart(2, "0"))
+        .join(":");
+    }
+    if (!running) stopClock();
+    return running;
+  };
+  if (tick()) timer = window.setInterval(tick, 1000);
+}

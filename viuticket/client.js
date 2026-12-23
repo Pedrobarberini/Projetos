@@ -1,6 +1,8 @@
 import { seats } from "./functions/catalog.js";
 export const api = import.meta.env?.VITE_API_URL?.replace(/\/$/, "");
 const guestKey = "vibra.session." + api;
+let clockOffset = 0;
+export const serverNow = () => Date.now() + clockOffset;
 export function guestSession() {
   try {
     return localStorage.getItem(guestKey);
@@ -36,6 +38,8 @@ async function request(path, body, user) {
     err.status = response.status;
     throw err;
   }
+  const serverTime = Date.parse(response.headers.get("Date"));
+  if (Number.isFinite(serverTime)) clockOffset = serverTime - Date.now();
   return response.json();
 }
 export const inventory = () => request("availability");

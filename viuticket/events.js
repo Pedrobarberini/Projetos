@@ -4,7 +4,7 @@ import spotlight from "./shows/destaque.jpg";
 import horizonte from "./shows/horizonte.jpg";
 import neon from "./shows/neon.jpg";
 
-const program = [
+export const program = [
   {
     slug: "aurora-live-tour",
     genre: "Pop",
@@ -30,8 +30,9 @@ const program = [
       "Uma sequência de sets de música eletrônica passa pelo house e pelo techno. Projeções e feixes de luz acompanham as transições dos DJs no palco do Aurora Hall.",
   },
 ];
-const venue = "Aurora Hall";
-const place = "São Paulo, SP";
+export const venue = "Aurora Hall";
+export const place = "São Paulo, SP";
+export const sectors = ["Premium", "Plateia A", "Plateia B"];
 const $ = (selector) => document.querySelector(selector);
 const icon = (name) => '<i aria-hidden="true" data-lucide="' + name + '"></i>';
 const normalize = (text) =>
@@ -191,11 +192,14 @@ export function startEvents({ icons, onPage }) {
       '<section class="admission"><h2>Ingressos</h2><p>' +
       time(i) +
       "</p>" +
-      '<div class="ticket-prices"><span>Meia-entrada</span><strong>A partir de R$ ' +
-      minimum +
-      "</strong><span>Inteira</span><strong>A partir de R$ " +
-      Math.min(...prices) +
-      "</strong></div>" +
+      '<table class="ticket-prices"><thead><tr><th>Setor</th><th>Inteira</th><th>Meia</th></tr></thead><tbody>' +
+      prices
+        .map(
+          (price, zone) =>
+            `<tr><th scope="row">${sectors[zone]}</th><td>R$ ${price}</td><td>R$ ${price / 2}</td></tr>`,
+        )
+        .join("") +
+      "</tbody></table>" +
       '<a data-page class="show-action" href="' +
       href(detailUrl(i) + "/lugares") +
       '">Escolher lugares' +
@@ -265,4 +269,5 @@ export function startEvents({ icons, onPage }) {
   });
   window.addEventListener(offline ? "hashchange" : "popstate", () => route());
   route(true);
+  return (i) => navigate(href(detailUrl(i) + "/lugares"));
 }

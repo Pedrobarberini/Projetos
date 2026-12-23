@@ -66,6 +66,10 @@ try {
     throw new Error(e.message);
   });
   assert.ok(!$("#agenda").hidden && $("#booking").hidden);
+  $("#orders").click();
+  await until(() => $("#findEvents"));
+  $("#findEvents").click();
+  assert.equal($("dialog").open, false);
   assert.equal(document.querySelectorAll(".show-card").length, 3);
   $("#nextShow").click();
   assert.match($("#featured").textContent, /Horizonte Acústico/);
@@ -88,10 +92,23 @@ try {
   assert.equal($("dialog").open, false);
   $("#featured .show-action").click();
   assert.equal($("#detailTitle").textContent, "Aurora Live Tour");
+  assert.equal(document.querySelectorAll(".ticket-prices tbody tr").length, 3);
+  assert.match($(".ticket-prices").textContent, /R\$ 80/);
   $("#detail .show-action").click();
   assert.equal(window.location.pathname, "/evento/aurora-live-tour/lugares");
   assert.equal($("#booking").hidden, false);
-  await until(() => !$("#buy").disabled);
+  await until(() => $("#status").hidden);
+  assert.ok($("#buy").disabled);
+  assert.equal($(".count").textContent, "0");
+  $("#suggest").click();
+  assert.match($("#suggestion").textContent, /F10, F11/);
+  $("#quantity").value = "10";
+  $("#quantity").dispatchEvent(new window.Event("change"));
+  assert.ok($("#acceptSuggestion").disabled);
+  $("#quantity").value = "2";
+  $("#quantity").dispatchEvent(new window.Event("change"));
+  $("#acceptSuggestion").click();
+  assert.ok(!$("#buy").disabled);
   assert.match($(".total").textContent, /480/);
   const theme = $("#theme");
   assert.equal(document.documentElement.dataset.theme, "estreia");
@@ -124,20 +141,44 @@ try {
   $("#flat").click();
   $("[data-remove]").click();
   assert.match($(".total").textContent, /240/);
-  $("select").value = ".5";
-  $("select").dispatchEvent(new window.Event("change", { bubbles: true }));
+  $("aside select").value = ".5";
+  $("aside select").dispatchEvent(
+    new window.Event("change", { bubbles: true }),
+  );
   assert.match($(".total").textContent, /120/);
   $("#buy").click();
+  assert.match($(".pass-seat").textContent, /Plateia A · F11/);
+  assert.match($(".pass-seat").textContent, /Meia-entrada/);
+  $("#editOrder").click();
+  assert.equal($("dialog").open, false);
+  assert.equal($("aside select").value, ".5");
+  $("#buy").click();
   $("#confirm").click();
+  await until(() => $("#body h2").textContent === "Reserva confirmada");
+  assert.match($(".proof").textContent, /Não vale para entrada/);
   if (online) {
-    await until(() => $("#body h2").textContent === "Pedido simulado");
     assert.match($("#body").textContent, /Reserva até \d\d:\d\d:\d\d/);
-    $("#close").click();
-    $("#orders").click();
-    await until(() => $("#body").textContent.includes("F11"));
+    assert.match($('[role="timer"]').textContent, /^(14:\d\d|15:00)$/);
+    const code = $(".pass-stub b").textContent;
+    assert.match(code, /VT-[A-F0-9]{8}/);
+    $("#toOrders").click();
+    await until(() => $("[data-proof]"));
+    assert.match($("#body").textContent, /F11/);
     assert.match($("#body").textContent, /120/);
     assert.equal(localStorage.getItem("viuticketDemo"), null);
-    $("#close").click();
+    $("[data-proof]").click();
+    assert.equal($(".pass-stub b").textContent, code);
+    const now = Date.now;
+    try {
+      Date.now = () => now() + 16 * 60000;
+      await until(() => $(".pass-status.expired"));
+      assert.equal($('[role="timer"]'), null);
+    } finally {
+      Date.now = now;
+    }
+    $("#reopenMap").click();
+    await until(() => $("#status").hidden);
+    assert.equal($("dialog").open, false);
 
     // Outra sessão reserva F10 enquanto ela ainda está no carrinho local.
     $('[data-i="109"]').dispatchEvent(
@@ -162,7 +203,40 @@ try {
     assert.equal($('[data-remove="109"]'), null);
     assert.ok($("#buy").disabled);
     assert.match($("#statusText").textContent, /Outra pessoa reservou F10/);
-  } else assert.equal(JSON.parse(localStorage.viuticketDemo)[0].total, 120);
+    // Conflito entre a revisão e a confirmação. Preserve a poltrona livre.
+    const choose = (i) =>
+      $('[data-i="' + i + '"]').dispatchEvent(
+        new window.MouseEvent("click", { bubbles: true }),
+      );
+    choose(0);
+    choose(1);
+    $("#buy").click();
+    const rival = await mf.dispatchFetch("https://worker.test/api/orders", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + crypto.randomUUID(),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        show: 0,
+        items: [{ seat: 0, rate: 1 }],
+      }),
+    });
+    assert.equal(rival.status, 201);
+    $("#confirm").click();
+    await until(() => $("#adjustOrder"));
+    assert.match($("#body").textContent, /A1/);
+    $("#adjustOrder").click();
+    assert.ok($('[data-remove="1"]'));
+    assert.equal($('[data-remove="0"]'), null);
+  } else {
+    assert.equal(JSON.parse(localStorage.viuticketDemo)[0].total, 120);
+    $("#toOrders").click();
+    $("[data-proof]").click();
+    assert.match($(".proof").textContent, /F11/);
+    assert.equal($(".pass-status"), null);
+  }
   assert.equal($('[data-i="110"]'), null);
   $("#back").click();
   assert.equal(window.location.pathname, "/eventos");

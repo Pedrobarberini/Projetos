@@ -12,6 +12,13 @@ O catálogo usa a ordem dos eventos em `functions/catalog.js`, que também ident
 
 As fotos ilustrativas são do Unsplash e estão incluídas no pacote da interface. Veja o [destaque](https://unsplash.com/photos/silhouette-of-woman-singing-on-stage-lds8U6yTP9w) e as capas de [Aurora Live Tour](https://images.unsplash.com/photo-1506157786151-b8491531f063), [Horizonte Acústico](https://images.unsplash.com/photo-1510915361894-db8b60106cb1) e [Festival Neon](https://images.unsplash.com/photo-1470225620780-dba8ba36b745).
 
+## Reservar e consultar o comprovante
+
+1. Confira os preços por setor na página do show. O mapa começa sem seleção. Escolha as poltronas ou use **Sugerir lugares** para buscar até dez assentos juntos no mesmo setor e na mesma fileira. A sugestão evita corredores e só substitui o pedido quando você aceita.
+2. Em **Seu pedido**, escolha inteira ou meia-entrada por lugar. Selecione **Revisar pedido** para conferir evento, data, setor, assentos e total simulado. Você pode voltar e editar a seleção. Se outro visitante reservar um dos lugares primeiro, o pedido inteiro é recusado e as cadeiras ainda livres continuam selecionadas.
+3. Confirme como visitante ou com sua conta Google. No site conectado, o comprovante mostra o código de referência, o prazo e o tempo restante da reserva de 15 minutos. O servidor decide quando os lugares ficam livres.
+4. Abra **Meus ingressos** e selecione **Ver comprovante** para imprimir o resumo ou voltar ao mapa do evento. Reservas encerradas continuam no histórico. O comprovante não tem validade para entrada.
+
 ## Acessar reservas em outro dispositivo
 
 1. Selecione **Entrar** no cabeçalho ou na revisão do pedido e escolha **Entrar com o Google**. A seleção de lugares é mantida. Confira a conta indicada antes de confirmar a simulação.

@@ -1,7 +1,16 @@
 import "@fontsource-variable/manrope";
 import "./style.css";
 import "./events.css";
-import { startEvents } from "./events.js";
+import { startEvents, sectors } from "./events.js";
+import {
+  money,
+  suggestSeats,
+  review,
+  summary,
+  proof,
+  startClock,
+  stopClock,
+} from "./reservations.js";
 import {
   createIcons,
   Ticket,
@@ -122,22 +131,13 @@ const colors = [
   "var(--accent)",
   "var(--off)",
 ];
-const labels = [
-  "Premium",
-  "Plateia A",
-  "Plateia B",
-  "Selecionado",
-  "Indisponível",
-];
+const labels = [...sectors, "Selecionado", "Indisponível"];
 let seats = demoSeats,
   holds = [],
   ready = !api,
   pending = false;
 let show = 0,
-  cart = new Map([
-    [109, 1],
-    [110, 1],
-  ]),
+  cart = new Map(),
   historyList = api ? [] : readLocalOrders(),
   view = false,
   focus = 109,
@@ -147,9 +147,7 @@ let show = 0,
   scale = 1,
   dx = 0,
   dy = 0;
-const money = (n) =>
-    n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
-  cost = (i) => prices[seats[i].zone] * cart.get(i),
+const cost = (i) => prices[seats[i].zone] * cart.get(i),
   total = () => [...cart.keys()].reduce((n, i) => n + cost(i), 0);
 const unavailable = (i) =>
   blocked(show, i) ||
@@ -163,6 +161,22 @@ function cleanCart() {
 cleanCart();
 function render() {
   if ($("#booking").hidden) return;
+  const remaining = seats.filter((s) => !unavailable(s.i)).length;
+  $("#available").textContent = !ready
+    ? ""
+    : remaining === 0
+      ? "Sem lugares livres"
+      : remaining === 1
+        ? "1 lugar livre"
+        : remaining + " lugares livres";
+  $("#suggest").disabled = !ready || pending || !remaining;
+  $("#jumpToOrder").hidden = !cart.size;
+  $("#jumpToOrder").textContent =
+    "Ver pedido · " +
+    cart.size +
+    (cart.size === 1 ? " lugar" : " lugares") +
+    " · " +
+    money(total());
   $("#bookingTitle").textContent = shows[show];
   $("#meta").innerHTML =
     "<span>" +
@@ -199,7 +213,7 @@ function render() {
   $("footer").innerHTML = labels
     .map(
       (l, i) =>
-        `<span><b class="dot" style="background:${colors[i]}"></b>${l}</span>`,
+        `<span><b class="dot" style="background:${colors[i]}"></b>${l}${prices[i] ? " · R$ " + prices[i] : ""}</span>`,
     )
     .join("");
   if (cart.size && !cart.has(focus)) focus = [...cart.keys()][0];
@@ -239,11 +253,11 @@ function render() {
           `<div class="item"><div class="row"><span><b class="dot" style="background:${colors[seats[i].zone]}"></b><strong>${labels[seats[i].zone]} · ${seats[i].id}</strong></span><button aria-label="Remover ${seats[i].id}" data-remove="${i}">${icon("trash-2")}</button></div><div class="row"><select aria-label="Tipo ${seats[i].id}" data-price="${i}"><option value="1">Inteira</option><option value=".5" ${cart.get(i) == 0.5 ? "selected" : ""}>Meia-entrada</option></select><strong>${money(cost(i))}</strong></div></div>`,
       )
       .join("") || "<p>Selecione uma cadeira no mapa para começar.</p>") +
-    `<div class="row total"><b>Total</b><strong>${money(total())}</strong></div>` +
+    `<div class="row total" aria-live="polite"><b>Total simulado</b><strong>${money(total())}</strong></div>` +
     (api
-      ? `<p>Ao confirmar, você reserva os lugares por ${holdMinutes} minutos. A seleção no mapa ainda não garante a reserva.</p>`
+      ? `<p>Os lugares ficam reservados por ${holdMinutes} minutos após a confirmação. Não há cobrança.</p>`
       : "") +
-    `<button class="cta" id="buy" ${cart.size && ready && !pending && !authLoading ? "" : "disabled"}>Continuar ${icon("arrow-right")}</button>`;
+    `<button class="cta" id="buy" ${cart.size && ready && !pending && !authLoading ? "" : "disabled"}>Revisar pedido ${icon("arrow-right")}</button>`;
   $(".preview").onclick = () => {
     setView(false);
     $("article").scrollIntoView({ block: "nearest" });
@@ -255,7 +269,7 @@ function render() {
 function toggle(i) {
   if (unavailable(i) || pending || !ready) return;
   $("#status").hidden = true;
-  if (api && !cart.has(i) && cart.size >= maxSeats)
+  if (!cart.has(i) && cart.size >= maxSeats)
     return modal(
       "Limite por pedido",
       "<p>Selecione até " + maxSeats + " lugares por vez.</p>",
@@ -280,8 +294,12 @@ document.onkeydown = (e) => {
   }
 };
 $("aside").onchange = (e) => {
+  if (!e.target.matches("[data-price]")) return;
   cart.set(+e.target.dataset.price, +e.target.value);
   render();
+  $('[data-price="' + e.target.dataset.price + '"]').focus({
+    preventScroll: true,
+  });
 };
 $("#flat").onclick = () => {
   view = false;
@@ -395,10 +413,79 @@ sceneCanvas.onkeydown = (e) => {
   else move(0, e.key === "ArrowUp" ? step : -step);
 };
 function modal(title, html) {
-  $("#body").innerHTML = "<h2>" + title + "</h2>" + html;
-  $("dialog").showModal();
+  const dialog = $("dialog");
+  $("#body").innerHTML =
+    '<h2 id="dialogTitle" tabindex="-1">' + title + "</h2>" + html;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  $("#dialogTitle").focus({ preventScroll: true });
+  startClock();
 }
+$("dialog").addEventListener("close", () => {
+  if ($("dialog").open) return;
+  stopClock();
+  if (api && !$("#booking").hidden && ready && !pending && $("[data-until]"))
+    refresh();
+});
 $("#close").onclick = () => $("dialog").close();
+function showOrder() {
+  $("aside").focus({ preventScroll: true });
+  $("aside").scrollIntoView({ block: "nearest" });
+}
+$("#jumpToOrder").onclick = showOrder;
+$("#suggest").onclick = () => {
+  if (!ready || pending) return;
+  modal(
+    "Lugares juntos",
+    `
+    <p>Buscamos os lugares livres mais centrais da mesma fileira, sem corredor entre eles.</p>
+    <div class="suggest-fields">
+    <label>Setor<select id="zone">${sectors
+      .map(
+        (name, i) =>
+          `<option value="${i}" ${i === 1 ? "selected" : ""}>${name} · R$ ${prices[i]}</option>`,
+      )
+      .join("")}</select></label>
+    <label>Quantidade<select id="quantity">${Array.from(
+      { length: maxSeats },
+      (_, i) => `<option ${i === 1 ? "selected" : ""}>${i + 1}</option>`,
+    ).join("")}</select></label></div>
+    <p role="status" id="suggestion"></p>
+    ${cart.size ? "<p>Ao aceitar, você substitui a seleção atual.</p>" : ""}
+    <button class="cta" id="acceptSuggestion">Selecionar no mapa</button>`,
+  );
+  function suggest() {
+    const zone = Number($("#zone").value);
+    const ids = suggestSeats(
+      seats,
+      zone,
+      Number($("#quantity").value),
+      unavailable,
+    );
+    $("#suggestion").textContent = ids.length
+      ? ids.map((i) => seats[i].id).join(", ") +
+        " · " +
+        money(prices[zone] * ids.length) +
+        " em inteiras"
+      : "Não há lugares juntos para essa quantidade. Tente outro setor ou escolha no mapa.";
+    $("#acceptSuggestion").disabled = !ids.length || !ready;
+    return ids;
+  }
+  $("#zone").onchange = $("#quantity").onchange = suggest;
+  suggest();
+  $("#acceptSuggestion").onclick = () => {
+    const ids = suggest();
+    if (!ids.length || !ready) return;
+    cart = new Map(ids.map((i) => [i, 1]));
+    focus = ids[0];
+    view = false;
+    angle = tilt = 0;
+    $("#reset").click();
+    $("dialog").close();
+    render();
+    showOrder();
+  };
+};
 $("#help").onclick = () =>
   modal(
     "Como escolher",
@@ -521,29 +608,21 @@ function profilePanel() {
   }
 }
 $("#profile").onclick = profilePanel;
-function reservationTime(order) {
-  if (!api || !Number.isFinite(order.createdAt)) return "";
-  const until = order.createdAt + holdMinutes * 60000;
-  if (until <= Date.now()) return "<p>Reserva encerrada.</p>";
-  const time = new Date(until).toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-  return `<p>Reserva até ${time} no seu horário local.</p>`;
+function receiptPanel(o, confirmed = false, saved = true) {
+  modal(
+    confirmed ? "Reserva confirmada" : "Comprovante de reserva",
+    proof(o) +
+      (confirmed
+        ? `<p>${!saved ? "Disponível apenas nesta página." : user ? "Salva na sua conta em Meus ingressos." : "Salva em Meus ingressos neste navegador."}</p>`
+        : "") +
+      '<button class="cta" id="toOrders">Meus ingressos</button>' +
+      '<div class="pass-actions"><button id="printProof">Imprimir comprovante</button>' +
+      '<button id="reopenMap">Ver mapa</button></div>',
+  );
+  $("#toOrders").onclick = () => $("#orders").click();
+  $("#printProof").onclick = () => window.print();
+  $("#reopenMap").onclick = () => openMap(o.show);
 }
-const summary = (o) =>
-  '<div class="item"><strong>' +
-  shows[o.show] +
-  "</strong><p>" +
-  dates[o.show] +
-  " • 21h00 • Aurora Hall<br>" +
-  o.ids.map((i) => seats[i].id).join(", ") +
-  " • " +
-  money(o.total) +
-  "</p>" +
-  reservationTime(o) +
-  "</div>";
 async function offerImport(current) {
   const session = guestSession();
   const slot = $("#importSlot");
@@ -605,9 +684,13 @@ $("#orders").onclick = async () => {
       if (!heading.isConnected || !$("dialog").open || current !== user) return;
       historyList = orders;
     } catch {
-      if (heading === $("#body h2"))
-        heading.nextElementSibling.textContent =
-          "Falha ao consultar pedidos. Tente novamente.";
+      if (heading === $("#body h2") && $("dialog").open && current === user) {
+        modal(
+          "Meus ingressos",
+          '<p role="alert">Falha ao consultar pedidos.</p><button class="cta" id="retryOrders">Tentar novamente</button>',
+        );
+        $("#retryOrders").onclick = () => $("#orders").click();
+      }
       return;
     }
   }
@@ -619,9 +702,21 @@ $("#orders").onclick = async () => {
         ? "<p>Como visitante, você vê apenas as reservas deste navegador. Entre para acessar sua conta.</p>" +
           loginBlock()
         : "") +
-      "<p>Demonstração • Sem validade para entrada</p>" +
-      (historyList.map(summary).join("") || "Nenhum pedido ainda."),
+      (historyList.length
+        ? "<p>Reservas simuladas, sem validade para entrada. Horários de expiração no seu fuso local.</p>" +
+          historyList
+            .map(
+              (o, i) =>
+                `<section class="history-entry">${summary(o)}<button class="see-proof" data-proof="${i}">Ver comprovante <span aria-hidden="true">→</span></button></section>`,
+            )
+            .join("")
+        : '<p>Nenhuma reserva ainda. Escolha um evento para ver os lugares disponíveis.</p><button id="findEvents" class="cta">Explorar eventos</button>'),
   );
+  if ($("#findEvents")) $("#findEvents").onclick = () => $("#events").click();
+  document.querySelectorAll("[data-proof]").forEach((button) => {
+    button.onclick = () =>
+      receiptPanel(historyList[Number(button.dataset.proof)]);
+  });
   accountName();
   if (current) await offerImport(current);
   else bindLogin(() => $("#orders").click());
@@ -641,8 +736,9 @@ function checkout() {
     : null;
   modal(
     "Revisar pedido",
-    summary(order) +
-      "<p>Compra simulada. Nenhum valor será cobrado." +
+    review(order, cart) +
+      '<button class="edit-order" id="editOrder">Alterar lugares ou tipos</button>' +
+      "<p>Nenhum valor será cobrado." +
       (api
         ? " Os lugares ficam ocupados por " + holdMinutes + " minutos."
         : "") +
@@ -656,9 +752,13 @@ function checkout() {
       '<p id="notice" role="alert"></p><button class="cta" id="confirm">' +
       (loginEnabled && !current
         ? "Confirmar como visitante"
-        : "Confirmar simulação") +
+        : "Confirmar reserva") +
       "</button>",
   );
+  $("#editOrder").onclick = () => {
+    $("dialog").close();
+    showOrder();
+  };
   accountName();
   bindLogin(checkout);
   const dialog = $("dialog"),
@@ -670,6 +770,8 @@ function checkout() {
       pending = true;
       const login = $("#googleLogin");
       if (login) login.disabled = true;
+      const edit = $("#editOrder");
+      edit.disabled = true;
       confirm.disabled = $("#close").disabled = true;
       dialog.oncancel = (e) => e.preventDefault();
       confirm.textContent = "Confirmando…";
@@ -682,10 +784,20 @@ function checkout() {
         if (current !== user) return;
         if (err.status === 409) {
           await refresh(true);
+          if (current !== user) return;
+          const taken = order.ids.filter((i) => unavailable(i));
           modal(
             "Lugar indisponível",
-            "<p>Outra pessoa ocupou uma das cadeiras. Confira o mapa e ajuste o pedido.</p>",
+            "<p>" +
+              (taken.length
+                ? "Outra pessoa reservou " +
+                  taken.map((i) => seats[i].id).join(", ") +
+                  "."
+                : "Outra pessoa ocupou uma das cadeiras.") +
+              " Este pedido não foi confirmado. Confira os lugares restantes no mapa.</p>" +
+              '<button class="cta" id="adjustOrder">Ajustar pedido</button>',
           );
+          $("#adjustOrder").onclick = () => dialog.close();
         } else {
           $("#notice").textContent =
             err.status === 401
@@ -697,6 +809,7 @@ function checkout() {
       } finally {
         pending = false;
         if (login) login.disabled = false;
+        edit.disabled = false;
         confirm.disabled = $("#close").disabled = false;
         dialog.oncancel = null;
         render();
@@ -720,13 +833,7 @@ function checkout() {
     view = false;
     focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
     render();
-    modal(
-      "Pedido simulado",
-      summary(receipt) +
-        (saved
-          ? "<p>Salvo em Meus ingressos. Sem validade para entrada.</p>"
-          : "<p>Disponível apenas nesta página. Sem validade para entrada.</p>"),
-    );
+    receiptPanel(receipt, true, saved);
   };
 }
 let refreshing = null;
@@ -794,7 +901,7 @@ function draw(moving = false) {
   if (!moving) venue.draw($(".preview canvas"), focus, cart, false, 0, 0, true);
 }
 window.onresize = () => updateVenue();
-startEvents({
+const openMap = startEvents({
   icons,
   onPage(index, cover) {
     refreshing = null;

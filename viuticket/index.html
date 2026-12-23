@@ -185,6 +185,12 @@
                 ><button id="depth"><i data-lucide="box"></i>Visão 3D</button>
               </div>
             </div>
+            <div class="seat-tools">
+              <span id="available" role="status"></span>
+              <button id="suggest">
+                <i data-lucide="sparkles"></i>Sugerir lugares
+              </button>
+            </div>
             <div id="map">
               <div id="plot"></div>
               <div class="zoom">
@@ -218,12 +224,13 @@
               </div>
             </div>
             <footer></footer>
+            <button id="jumpToOrder" hidden></button>
           </article>
-          <aside></aside>
+          <aside tabindex="-1" aria-label="Seu pedido"></aside>
         </div>
       </section>
     </main>
-    <dialog>
+    <dialog aria-labelledby="dialogTitle">
       <button id="close" aria-label="Fechar">×</button>
       <section id="body"></section>
     </dialog>
