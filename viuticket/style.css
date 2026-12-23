@@ -11,6 +11,9 @@
   --hero: #111a2c;
   --photo-filter: hue-rotate(5deg) saturate(0.82);
   --premium: #baa9f7;
+  --zone4: #f08c9d;
+  --zone5: #d1dc6b;
+  --zone6: #72d4df;
   --plateia-a: #81b6e7;
   --plateia-b: #52c0ab;
   --line: color-mix(in srgb, var(--text) 16%, var(--base));
@@ -28,6 +31,9 @@
   --hero: #072d29;
   --photo-filter: hue-rotate(135deg) saturate(0.72);
   --premium: #8c68ac;
+  --zone4: #bc5775;
+  --zone5: #708712;
+  --zone6: #129797;
   --plateia-a: #4085b1;
   --plateia-b: #b07636;
 }

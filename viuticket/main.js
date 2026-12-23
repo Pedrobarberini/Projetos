@@ -1,9 +1,10 @@
 import "@fontsource-variable/manrope";
 import "./style.css";
 import "./events.css";
-import { startEvents, sectors } from "./events.js";
+import { startEvents } from "./events.js";
+import { html, money, dateLabel, hour, program, withArt } from "./display.js";
+import { zoneFor, ticketCents, initial } from "./functions/program.js";
 import {
-  money,
   suggestSeats,
   review,
   summary,
@@ -60,9 +61,6 @@ const $ = (s) => document.querySelector(s),
       },
     });
 import {
-  shows,
-  dates,
-  prices,
   blocked,
   seats as demoSeats,
   maxSeats,
@@ -72,6 +70,8 @@ import {
   api,
   layout,
   inventory,
+  catalog,
+  adminAccess,
   historyForSession,
   guestSession,
   importGuestOrders,
@@ -124,14 +124,13 @@ function readLocalOrders() {
   }
 }
 
-const colors = [
-  "var(--premium)",
-  "var(--plateia-a)",
-  "var(--plateia-b)",
-  "var(--accent)",
-  "var(--off)",
-];
-const labels = [...sectors, "Selecionado", "Indisponível"];
+let currentEvent = initial[0],
+  sectors,
+  prices,
+  labels,
+  colors;
+const zoned = (layout) =>
+  layout.map((s) => ({ ...s, zone: zoneFor(currentEvent, s.i) }));
 let seats = demoSeats,
   holds = [],
   ready = !api,
@@ -147,7 +146,7 @@ let show = 0,
   scale = 1,
   dx = 0,
   dy = 0;
-const cost = (i) => prices[seats[i].zone] * cart.get(i),
+const cost = (i) => ticketCents(currentEvent, i, cart.get(i)) / 100,
   total = () => [...cart.keys()].reduce((n, i) => n + cost(i), 0);
 const unavailable = (i) =>
   blocked(show, i) ||
@@ -177,17 +176,20 @@ function render() {
     (cart.size === 1 ? " lugar" : " lugares") +
     " · " +
     money(total());
-  $("#bookingTitle").textContent = shows[show];
+  $("#bookingTitle").textContent = currentEvent.title;
   $("#meta").innerHTML =
     "<span>" +
     icon("calendar-days") +
-    "Sáb, " +
-    dates[show] +
+    dateLabel(currentEvent) +
     "</span><span>" +
     icon("clock") +
-    "21h00</span><span>" +
+    hour(currentEvent) +
+    "</span><span>" +
     icon("map-pin") +
-    "Aurora Hall • São Paulo, SP</span>";
+    html(currentEvent.venue) +
+    " • " +
+    html(currentEvent.city) +
+    "</span>";
   $("#map").hidden = view;
   $("#scene").hidden = !view;
   $("#flat").className = view ? "" : "active";
@@ -205,7 +207,7 @@ function render() {
           (i % 20
             ? ""
             : `<text x="64" y="${Y + 5}">${id[0]}</text><text x="736" y="${Y + 5}">${id[0]}</text>`) +
-          `<g transform="translate(${X} ${Y})"><circle r="10" fill="${colors[off ? 4 : selected ? 3 : zone]}" ${off ? "" : `role="button" tabindex="0" aria-label="${id}" aria-pressed="${selected}" class="seat" data-i="${i}"`}><title>${id} · ${off ? "Indisponível" : money(prices[zone])}</title></circle>${selected ? '<path d="M-5 0l3 3 7-7" pointer-events="none" stroke="var(--base)" stroke-width="2.5" fill="none"/>' : ""}</g>`
+          `<g transform="translate(${X} ${Y})"><circle r="10" fill="${colors[off ? sectors.length + 1 : selected ? sectors.length : zone]}" ${off ? "" : `role="button" tabindex="0" aria-label="${id}" aria-pressed="${selected}" class="seat" data-i="${i}"`}><title>${id} · ${off ? "Indisponível" : money(prices[zone])}</title></circle>${selected ? '<path d="M-5 0l3 3 7-7" pointer-events="none" stroke="var(--base)" stroke-width="2.5" fill="none"/>' : ""}</g>`
         );
       })
       .join("") +
@@ -213,7 +215,7 @@ function render() {
   $("footer").innerHTML = labels
     .map(
       (l, i) =>
-        `<span><b class="dot" style="background:${colors[i]}"></b>${l}${prices[i] ? " · R$ " + prices[i] : ""}</span>`,
+        `<span><b class="dot" style="background:${colors[i]}"></b>${l}${prices[i] !== undefined ? " · " + money(prices[i]) : ""}</span>`,
     )
     .join("");
   if (cart.size && !cart.has(focus)) focus = [...cart.keys()][0];
@@ -443,7 +445,7 @@ $("#suggest").onclick = () => {
     <label>Setor<select id="zone">${sectors
       .map(
         (name, i) =>
-          `<option value="${i}" ${i === 1 ? "selected" : ""}>${name} · R$ ${prices[i]}</option>`,
+          `<option value="${i}" ${i === 1 ? "selected" : ""}>${name} · ${money(prices[i])}</option>`,
       )
       .join("")}</select></label>
     <label>Quantidade<select id="quantity">${Array.from(
@@ -577,6 +579,17 @@ function profilePanel() {
         '<button id="myTickets" class="cta">Meus ingressos</button><button id="logout" class="choice">Sair da conta</button><p role="alert" class="auth-error"></p>',
     );
     accountName();
+    const current = user,
+      panel = $("#myTickets");
+    adminAccess(current)
+      .then(() => {
+        if (current === user && panel.isConnected)
+          panel.insertAdjacentHTML(
+            "afterend",
+            '<a class="choice admin-link" href="/admin">Painel administrativo →</a>',
+          );
+      })
+      .catch(() => {});
     $("#myTickets").onclick = () => $("#orders").click();
     $("#logout").onclick = async () => {
       const button = $("#logout");
@@ -726,11 +739,17 @@ function checkout() {
   const current = user;
   // Não deixe uma consulta em andamento alterar o pedido já em revisão.
   refreshing = null;
-  const order = { show, ids: [...cart.keys()], total: total() };
+  const order = {
+    show,
+    event: currentEvent,
+    ids: [...cart.keys()],
+    total: total(),
+  };
   const payload = api
     ? {
         id: crypto.randomUUID(),
         show,
+        revision: currentEvent.revision,
         items: [...cart].map(([seat, rate]) => ({ seat, rate })),
       }
     : null;
@@ -782,7 +801,13 @@ function checkout() {
         );
       } catch (err) {
         if (current !== user) return;
-        if (err.status === 409) {
+        if (err.status === 412) {
+          modal(
+            "Evento atualizado",
+            '<p>Os dados do evento mudaram ou as reservas foram encerradas. Recarregue a página para consultar a programação atual. Nenhuma reserva foi criada.</p><button class="cta" id="reloadCatalog">Atualizar página</button>',
+          );
+          $("#reloadCatalog").onclick = () => window.location.reload();
+        } else if (err.status === 409) {
           await refresh(true);
           if (current !== user) return;
           const taken = order.ids.filter((i) => unavailable(i));
@@ -843,7 +868,7 @@ async function refresh(initial = false) {
   refreshing = request;
   try {
     const [status, map] = await Promise.all([
-      inventory(),
+      inventory(loginEnabled ? show : undefined),
       initial ? layout() : seats,
     ]);
     if (request !== refreshing) return;
@@ -855,7 +880,7 @@ async function refresh(initial = false) {
         )
       : [];
     holds = status;
-    seats = map;
+    seats = initial ? zoned(map) : map;
     cleanCart();
     ready = true;
     $("#status").hidden = !lost.length;
@@ -883,7 +908,7 @@ function updateVenue() {
   if (!$(".preview canvas")?.clientWidth && !sceneCanvas.clientWidth) return;
   venue ??= createView();
   const css = window.getComputedStyle(root);
-  const palette = colors.slice(0, 4).map((name) => {
+  const palette = colors.slice(0, -1).map((name) => {
     const hex = css.getPropertyValue(name.slice(4, -1)).trim();
     return hex
       .slice(1)
@@ -901,32 +926,71 @@ function draw(moving = false) {
   if (!moving) venue.draw($(".preview canvas"), focus, cart, false, 0, 0, true);
 }
 window.onresize = () => updateVenue();
-const openMap = startEvents({
-  icons,
-  onPage(index, cover) {
-    refreshing = null;
-    if ($("dialog").open && !pending) $("dialog").close();
-    if (index === null) return;
-    if (index !== show) {
-      show = index;
-      cart.clear();
-      focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
-      view = false;
-      angle = tilt = 0;
-      $("#reset").click();
+let openMap;
+async function initialize() {
+  if (loginEnabled) {
+    $("#profile").disabled = $("#orders").disabled = true;
+    $("#agenda").hidden = true;
+    $("#loading").hidden = false;
+    try {
+      const events = await catalog();
+      program.splice(
+        0,
+        program.length,
+        ...events.map(withArt).sort((a, b) => a.start.localeCompare(b.start)),
+      );
+    } catch {
+      $("#loading").innerHTML =
+        '<p>Não foi possível carregar os eventos.</p><button class="choice">Tentar novamente</button>';
+      $("#loading button").onclick = () => window.location.reload();
+      return;
     }
-    $(".photo").style.backgroundImage = 'url("' + cover + '")';
-    if (api) {
-      ready = false;
-      $("#statusText").textContent = "Consultando a bilheteria…";
-      $("#status").hidden = false;
-      $("#retry").hidden = true;
-      refresh(true);
-    }
-    render();
-  },
-});
-if (loginEnabled) configureLogin();
+    $("#loading").hidden = true;
+  }
+  openMap = startEvents({
+    icons,
+    onPage(event) {
+      refreshing = null;
+      if ($("dialog").open && !pending) $("dialog").close();
+      if (!event) return;
+      const { id: index, cover } = event;
+      currentEvent = event;
+      sectors = event.sectors.map((s) => html(s.name));
+      prices = event.sectors.map((s) => s.cents / 100);
+      labels = [...sectors, "Selecionado", "Indisponível"];
+      colors = [
+        "var(--premium)",
+        "var(--plateia-a)",
+        "var(--plateia-b)",
+        "var(--zone4)",
+        "var(--zone5)",
+        "var(--zone6)",
+      ]
+        .slice(0, sectors.length)
+        .concat("var(--accent)", "var(--off)");
+      seats = zoned(demoSeats);
+      if (index !== show) {
+        show = index;
+        cart.clear();
+        focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
+        view = false;
+        angle = tilt = 0;
+        $("#reset").click();
+      }
+      $(".photo").style.backgroundImage = 'url("' + cover + '")';
+      if (api) {
+        ready = false;
+        $("#statusText").textContent = "Consultando a bilheteria…";
+        $("#status").hidden = false;
+        $("#retry").hidden = true;
+        refresh(true);
+      }
+      render();
+    },
+  });
+  if (loginEnabled) configureLogin();
+}
+initialize();
 if (api) {
   $("#retry").onclick = () => refresh(true);
   const sync = () => {

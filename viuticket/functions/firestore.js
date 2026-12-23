@@ -2,9 +2,20 @@ import { readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { holdMinutes, seats, shows } from "./catalog.js";
+import {
+  initial,
+  eventTime,
+  validateEvent,
+  ticketCents,
+  snapshot,
+} from "./program.js";
 
 const db = getFirestore(initializeApp());
 const events = shows.map((_, i) => db.collection("events").doc(String(i)));
+const program = db.doc("program/current");
+const catalog = (doc) => doc.get("events") ?? initial;
+const active = (e) => e.published && eventTime(e) > Date.now();
+const art = (id, kind) => db.doc("art/" + id + "-" + kind);
 const json = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const conflict = () =>
@@ -16,13 +27,14 @@ function orders(owner) {
   return db.collection("sessions").doc(key).collection("orders");
 }
 
-function receipt({ id, show, items, cents, createdAt }) {
+function receipt({ id, show, items, cents, createdAt, event }) {
   return {
     id,
     show,
     ids: items.map((t) => t.seat),
     total: cents / 100,
     createdAt,
+    event: event ?? snapshot(initial[show]),
   };
 }
 
@@ -51,13 +63,13 @@ async function importOrders({ owner, guest, ids }) {
   });
 }
 
-async function reserve({ id, owner, show, items, cents }) {
+async function reserve({ id, owner, show, items, revision }) {
   const order = orders(owner).doc(id);
-  const event = events[show];
+  const event = db.doc("events/" + show);
   // Um documento por apresentação, com até 240 prazos, sem dados da sessão.
   // A confirmação do pedido e a ocupação de todas as cadeiras são atômicas.
   return db.runTransaction(async (tx) => {
-    const [previous, current] = await tx.getAll(order, event);
+    const [previous, current, listing] = await tx.getAll(order, event, program);
     if (previous.exists) {
       const saved = previous.data();
       const same =
@@ -71,21 +83,140 @@ async function reserve({ id, owner, show, items, cents }) {
     }
     // Recalcule o relógio inclusive nas repetições da transação pelo Firestore.
     const createdAt = Date.now();
+    const details = catalog(listing)[show];
+    if (!details || !active(details) || details.revision !== revision)
+      return json(
+        {
+          message:
+            "O evento mudou ou saiu de venda. Atualize a página antes de reservar.",
+        },
+        412,
+      );
+    const cents = items.reduce(
+      (sum, t) => sum + ticketCents(details, t.seat, t.rate),
+      0,
+    );
     const holds = current.get("holds") ?? {};
     if (items.some(({ seat }) => holds[seat] > createdAt)) return conflict();
     for (const [seat, until] of Object.entries(holds)) {
       if (until <= createdAt) delete holds[seat];
     }
     for (const { seat } of items) holds[seat] = createdAt + holdMinutes * 60000;
-    const data = { id, show, items, cents, createdAt };
+    const data = {
+      id,
+      show,
+      items,
+      cents,
+      createdAt,
+      event: snapshot(details),
+    };
     tx.set(event, { holds });
     tx.create(order, data);
     return json(receipt(data), 201);
   });
 }
 
+async function save(input) {
+  let details;
+  const images = {};
+  try {
+    details = validateEvent(input);
+    for (const kind of ["cover", "banner"]) {
+      const bytes = input.images?.[kind];
+      if (bytes === undefined) continue;
+      if (
+        typeof bytes !== "string" ||
+        bytes.length > 420000 ||
+        !bytes.startsWith("/9j/")
+      )
+        throw new Error("Imagem JPEG inválida ou muito grande.");
+      const jpeg = Buffer.from(bytes, "base64");
+      if (jpeg.length < 40 || jpeg.readUInt16BE(jpeg.length - 2) !== 0xffd9)
+        throw new Error("Imagem incompleta.");
+      images[kind] = jpeg;
+    }
+  } catch (e) {
+    return json({ message: e.message }, 400);
+  }
+  return db.runTransaction(async (tx) => {
+    const list = [...catalog(await tx.get(program))];
+    const adding = input.id === null;
+    const id = adding ? list.length : input.id;
+    if (!Number.isInteger(id) || id < 0 || id >= 100)
+      return json(
+        { message: "Limite de 100 eventos ou código inválido." },
+        400,
+      );
+    const old = list[id];
+    if (!adding && (!old || old.revision !== input.revision))
+      return json(
+        { message: "O evento foi alterado em outra aba. Reabra o cadastro." },
+        409,
+      );
+    const slug =
+      old?.slug ||
+      (details.title
+        .normalize("NFD")
+        .replace(/\p{M}/gu, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "evento") +
+        "-" +
+        id;
+    const event = {
+      ...details,
+      id,
+      slug,
+      revision: (old?.revision ?? 0) + 1,
+      cover: !!(images.cover || old?.cover),
+      banner: !!(images.banner || old?.banner),
+    };
+    if (event.published && eventTime(event) <= Date.now())
+      return json({ message: "Escolha uma data futura para publicar." }, 400);
+    if (event.published && !event.cover && !initial[id])
+      return json({ message: "Adicione uma capa para publicar." }, 400);
+    list[id] = event;
+    for (const [kind, jpeg] of Object.entries(images))
+      tx.set(art(id, kind), { jpeg });
+    tx.set(program, { events: list });
+    return json(event, adding ? 201 : 200);
+  });
+}
 export async function runFirestore(operation, data) {
   switch (operation) {
+    case "catalog":
+      return json(catalog(await program.get()).filter(active));
+    case "adminEvents":
+      return json(catalog(await program.get()));
+    case "save":
+      return save(data);
+    case "art": {
+      const [listing, image] = await db.getAll(
+        program,
+        art(data.id, data.kind),
+      );
+      const event = catalog(listing)[data.id];
+      if (!image.exists || !event || (!data.admin && !active(event)))
+        return json({}, 404);
+      return new Response(image.get("jpeg"), {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Cache-Control": data.admin ? "no-store" : "public,max-age=60",
+        },
+      });
+    }
+    case "reservations": {
+      const result = await db
+        .collectionGroup("orders")
+        .orderBy("createdAt", "desc")
+        .limit(200)
+        .get();
+      return json(
+        result.docs
+          .filter((doc) => doc.ref.parent.parent?.parent.id === "sessions")
+          .map((doc) => receipt(doc.data())),
+      );
+    }
     case "layout":
       return json(seats);
     case "stage":
@@ -99,7 +230,9 @@ export async function runFirestore(operation, data) {
         },
       );
     case "availability": {
-      const docs = await db.getAll(...events);
+      const docs = data
+        ? [await db.doc("events/" + data.id).get()]
+        : await db.getAll(...events);
       const now = Date.now();
       return json(
         docs.flatMap((doc) =>

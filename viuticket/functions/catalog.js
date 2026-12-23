@@ -23,7 +23,11 @@ export const seats = Array.from({ length: 240 }, (_, i) => {
   };
 });
 export function blocked(show, i) {
-  return ![109, 110].includes(i) && Math.sin(i * 13 + show * 3) > 0.72;
+  return (
+    show < shows.length &&
+    ![109, 110].includes(i) &&
+    Math.sin(i * 13 + show * 3) > 0.72
+  );
 }
 export const media = {
   layout: { key: "public/vibra-hall-v1.json", type: "application/json" },

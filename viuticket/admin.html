@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#0c1120" />
+    <title>Painel administrativo • ViuTicket</title>
+    <link rel="icon" href="./favicon.svg" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="/eventos"
+          ><img src="./favicon.svg" alt="" />ViuTicket</a
+        >
+        <span class="tag">Administração</span>
+        <a class="visit" href="/eventos"
+          >Ver site <i data-lucide="arrow-up-right"></i
+        ></a>
+        <button id="exit" hidden>Sair</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="gate">
+        <div class="access">
+          <div class="eyebrow">
+            <i data-lucide="lock-keyhole"></i> Acesso restrito
+          </div>
+          <h1>Painel administrativo</h1>
+          <p id="gateText" role="status">Conferindo o acesso…</p>
+          <button id="login" hidden>Entrar com o Google</button>
+          <button id="retryAdmin" hidden>Tentar novamente</button>
+        </div>
+      </section>
+      <div id="workspace" hidden>
+        <div class="bar page-title">
+          <div>
+            <div class="eyebrow">Bilheteria</div>
+            <h1>Visão geral</h1>
+          </div>
+          <button class="primary" id="create">
+            <i data-lucide="plus"></i>Novo evento
+          </button>
+        </div>
+        <section class="stats" aria-label="Indicadores">
+          <div>
+            <i data-lucide="calendar-days"></i><span>Eventos publicados</span
+            ><strong id="published">—</strong>
+          </div>
+          <div>
+            <i data-lucide="ticket"></i><span>Reservas ativas</span
+            ><strong id="active">—</strong>
+          </div>
+          <div>
+            <i data-lucide="armchair"></i><span>Lugares reservados</span
+            ><strong id="taken">—</strong>
+          </div>
+        </section>
+        <small class="scope"
+          >Os totais consideram as últimas 200 reservas. Atualização automática
+          a cada 30 segundos.</small
+        >
+        <nav class="bar">
+          <button id="eventsTab" aria-pressed="true">Eventos</button
+          ><button id="ordersTab" aria-pressed="false">Reservas</button>
+          <button id="refresh">
+            <i data-lucide="refresh-cw"></i>Atualizar
+          </button>
+        </nav>
+        <p id="message" role="status"></p>
+        <section id="listing">
+          <label class="search"
+            ><i data-lucide="search"></i
+            ><input
+              type="search"
+              id="query"
+              placeholder="Buscar por evento ou local"
+              aria-label="Buscar evento ou local"
+          /></label>
+          <div id="events"></div>
+        </section>
+        <section id="report" hidden>
+          <div class="bar filters">
+            <select id="eventFilter" aria-label="Filtrar evento"></select>
+            <select id="statusFilter" aria-label="Filtrar situação">
+              <option value="">Todas as reservas</option>
+              <option value="active">Ativas</option>
+              <option value="ended">Encerradas</option>
+            </select>
+            <input
+              type="search"
+              id="code"
+              placeholder="Código ou lugar"
+              aria-label="Buscar código ou lugar"
+            />
+          </div>
+          <p id="updated"></p>
+          <div id="orders"></div>
+        </section>
+      </div>
+    </main>
+    <dialog id="editor" aria-labelledby="editorTitle">
+      <form id="eventForm">
+        <div class="bar">
+          <h2 id="editorTitle">Novo evento</h2>
+          <button id="dismiss" type="button" aria-label="Fechar">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div class="fields">
+          <label class="wide"
+            >Nome do evento<input name="title" maxlength="90" required
+          /></label>
+          <label
+            >Data e hora de Brasília<input
+              name="start"
+              type="datetime-local"
+              required
+          /></label>
+          <label
+            >Categoria<input
+              name="genre"
+              maxlength="32"
+              placeholder="Ex. Rock"
+              required
+          /></label>
+          <label>Local<input name="venue" maxlength="90" required /></label>
+          <label
+            >Cidade e estado<input
+              name="city"
+              maxlength="60"
+              placeholder="São Paulo, SP"
+              required
+          /></label>
+          <label class="wide"
+            >Sobre o evento<textarea
+              name="about"
+              rows="3"
+              maxlength="1400"
+              required
+            ></textarea>
+          </label>
+        </div>
+        <h3>Imagens</h3>
+        <p>
+          JPG, PNG ou WebP de até 12 MB. Sem banner, novos eventos usam a capa.
+        </p>
+        <div class="fields" id="art"></div>
+        <div class="bar">
+          <h3>Setores e preços</h3>
+          <button type="button" id="add">
+            <i data-lucide="plus"></i>Setor
+          </button>
+        </div>
+        <p>
+          12 fileiras com 20 lugares cada. Escolha onde termina cada setor. A
+          meia-entrada corresponde a 50% da inteira.
+        </p>
+        <div id="zones"></div>
+        <div id="strip" aria-label="Distribuição das fileiras"></div>
+        <div class="savebar">
+          <p id="feedback" role="alert"></p>
+          <div class="bar">
+            <button type="submit" id="draft">Salvar rascunho</button
+            ><button type="submit" class="primary" id="publish">
+              Publicar evento
+            </button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/admin.js"></script>
+  </body>
+</html>

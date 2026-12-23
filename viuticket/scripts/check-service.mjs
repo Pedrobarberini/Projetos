@@ -19,6 +19,11 @@ export async function checkService(url) {
   assert.match(photo.headers.get("content-type") ?? "", /image\/jpeg/);
   assert.ok((await photo.arrayBuffer()).byteLength);
   await request("orders", 401);
+  assert.ok(Array.isArray(await (await request("catalog")).json()));
+  await request("admin/events", 401);
+  await request("admin/reservations", 403, {
+    Authorization: "Bearer " + crypto.randomUUID(),
+  });
   await request("orders", 401, { Authorization: "Bearer invalid" });
   console.log(
     "Planta, disponibilidade, foto e acesso ao histórico conferidos em " + url,

@@ -151,7 +151,14 @@ export function createView() {
       geometry = createAuditorium(places);
     }
     const colors = seats.map(
-      (s) => palette[unavailable(s.i) ? 4 : cart.has(s.i) ? 3 : s.zone],
+      (s) =>
+        palette[
+          unavailable(s.i)
+            ? palette.length - 1
+            : cart.has(s.i)
+              ? palette.length - 2
+              : s.zone
+        ],
     );
     model = geometry(colors);
   }

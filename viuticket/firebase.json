@@ -43,6 +43,10 @@
         ]
       },
       {
+        "source": "/admin{,/**}",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
         "source": "/evento{,s}{,/**}",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
       }
@@ -56,6 +60,7 @@
         }
       },
       { "source": "/eventos", "destination": "/index.html" },
+      { "source": "/admin{,/**}", "destination": "/admin.html" },
       { "source": "/evento/**", "destination": "/index.html" }
     ]
   },

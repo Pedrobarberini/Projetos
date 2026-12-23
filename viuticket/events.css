@@ -548,3 +548,30 @@ a.show-action {
     font-size: 13px;
   }
 }
+
+.admin-link {
+  display: block;
+  color: var(--accent);
+  text-decoration: none;
+}
+#agenda,
+#detail,
+#booking,
+.pass-head,
+.pass-seat {
+  overflow-wrap: anywhere;
+}
+.ticket-prices td {
+  white-space: nowrap;
+}
+.ticket-prices th {
+  max-width: 9em;
+  overflow-wrap: anywhere;
+}
+.about-show p {
+  white-space: pre-line;
+}
+#genres button {
+  height: auto;
+  min-height: 36px;
+}

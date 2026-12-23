@@ -1,62 +1,41 @@
-import { dates, prices, shows } from "./functions/catalog.js";
-import aurora from "./shows/aurora.jpg";
-import spotlight from "./shows/destaque.jpg";
-import horizonte from "./shows/horizonte.jpg";
-import neon from "./shows/neon.jpg";
-
-export const program = [
-  {
-    slug: "aurora-live-tour",
-    genre: "Pop",
-    cover: aurora,
-    banner: spotlight,
-    about:
-      "Uma noite de pop com banda ao vivo. O show começa com arranjos intimistas e ganha ritmo com os sintetizadores, a bateria e um palco que muda de cor a cada música.",
-  },
-  {
-    slug: "horizonte-acustico",
-    genre: "Acústico",
-    cover: horizonte,
-    banner: horizonte,
-    about:
-      "Voz, violão e percussão dividem o palco em um encontro acústico. Entre uma canção e outra, os músicos contam como nasceram as letras e os arranjos.",
-  },
-  {
-    slug: "festival-neon",
-    genre: "Eletrônica",
-    cover: neon,
-    banner: neon,
-    about:
-      "Uma sequência de sets de música eletrônica passa pelo house e pelo techno. Projeções e feixes de luz acompanham as transições dos DJs no palco do Aurora Hall.",
-  },
-];
-export const venue = "Aurora Hall";
-export const place = "São Paulo, SP";
-export const sectors = ["Premium", "Plateia A", "Plateia B"];
+import { html, program, schedule, money, dateLabel } from "./display.js";
 const $ = (selector) => document.querySelector(selector);
 const icon = (name) => '<i aria-hidden="true" data-lucide="' + name + '"></i>';
 const normalize = (text) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-const genres = ["Todos", ...new Set(program.map((show) => show.genre))];
-const minimum = Math.min(...prices) / 2;
-
 export function startEvents({ icons, onPage }) {
+  const genres = ["Todos", ...new Set(program.map((show) => show.genre))];
+  const minimum = (i) =>
+    money(
+      Math.min(...program[i].sectors.map((s) => Math.round(s.cents / 2))) / 100,
+    );
+  const heading =
+    program.length && program.every((e) => e.city === "São Paulo, SP")
+      ? "Eventos em São Paulo"
+      : "Agenda de eventos";
+  $("#agendaTitle").textContent = heading;
+  $("#agenda .spotlight").hidden = !program.length;
+  if (!program.length) {
+    $("#noEvents h2").textContent = "Novos eventos em breve";
+    $("#noEvents p").hidden = $("#clearSearch").hidden = true;
+  }
+
   const offline = window.location.protocol === "file:";
   const href = (path) => (offline ? "#" + path : path);
   const detailUrl = (i) => "/evento/" + program[i].slug;
   const search = $("#eventSearch");
   let genre = 0,
     active = 0;
-  const time = (i) => "Sáb, " + dates[i] + " · 21h";
+  const time = (i) => schedule(program[i]);
   const info = (i) =>
     '<div class="show-meta"><span>' +
     icon("calendar-days") +
     time(i) +
     "</span><span>" +
     icon("map-pin") +
-    venue +
+    html(program[i].venue) +
     " · " +
-    place +
+    html(program[i].city) +
     "</span></div>";
 
   function feature(i) {
@@ -69,7 +48,7 @@ export function startEvents({ icons, onPage }) {
       '<div class="feature-copy"><span class="kicker">' +
       icon("sparkles") +
       "Em destaque</span><strong>" +
-      shows[active] +
+      html(event.title) +
       "</strong>" +
       info(active) +
       '<a class="show-action" data-page href="' +
@@ -84,16 +63,19 @@ export function startEvents({ icons, onPage }) {
       );
     icons();
   }
-  $("#slideDots").innerHTML = shows
-    .map(
-      (title, i) =>
-        '<button aria-label="Mostrar ' +
-        title +
-        '" data-slide="' +
-        i +
-        '"></button>',
-    )
-    .join("");
+  $("#slideDots").innerHTML =
+    program.length > 5
+      ? ""
+      : program
+          .map(
+            ({ title }, i) =>
+              '<button aria-label="Mostrar ' +
+              html(title) +
+              '" data-slide="' +
+              i +
+              '"></button>',
+          )
+          .join("");
   $("#slideDots").onclick = (e) => {
     const btn = e.target.closest("[data-slide]");
     if (btn) feature(+btn.dataset.slide);
@@ -101,11 +83,13 @@ export function startEvents({ icons, onPage }) {
   $("#previousShow").onclick = () => feature(active - 1);
   $("#nextShow").onclick = () => feature(active + 1);
   $("#genres").innerHTML = genres
-    .map((name, i) => '<button data-genre="' + i + '">' + name + "</button>")
+    .map(
+      (name, i) => '<button data-genre="' + i + '">' + html(name) + "</button>",
+    )
     .join("");
   $("#showList").innerHTML = program
     .map((event, i) => {
-      const [day, month] = dates[i].split(" ");
+      const [day, month] = dateLabel(event).split(" ");
       return (
         '<a class="show-card" data-page href="' +
         href(detailUrl(i)) +
@@ -118,13 +102,13 @@ export function startEvents({ icons, onPage }) {
         month +
         "</div></div>" +
         '<div class="show-info"><span class="kicker">' +
-        event.genre +
+        html(event.genre) +
         "</span><h2>" +
-        shows[i] +
+        html(event.title) +
         "</h2>" +
         info(i) +
-        '<div class="show-price">A partir de R$ ' +
-        minimum +
+        '<div class="show-price">A partir de ' +
+        minimum(i) +
         " <span>" +
         icon("arrow-right") +
         "</span></div></div></a>"
@@ -136,7 +120,13 @@ export function startEvents({ icons, onPage }) {
     let visible = 0;
     document.querySelectorAll(".show-card").forEach((card, i) => {
       const event = program[i];
-      const text = [shows[i], event.genre, dates[i], venue, place].join(" ");
+      const text = [
+        event.title,
+        event.genre,
+        dateLabel(event),
+        event.venue,
+        event.city,
+      ].join(" ");
       card.hidden =
         (genre !== 0 && genres[genre] !== event.genre) ||
         !normalize(text).includes(query);
@@ -175,28 +165,34 @@ export function startEvents({ icons, onPage }) {
       icon("arrow-left") +
       "Todos os eventos</a>" +
       '<h1 id="detailTitle" tabindex="-1">' +
-      shows[i] +
+      html(event.title) +
       "</h1>" +
       info(i) +
       "</div></div>" +
       '<div class="details-grid"><div class="about-show"><span class="kicker">' +
-      event.genre +
+      html(event.genre) +
       "</span><h2>Sobre o evento</h2><p>" +
-      event.about +
+      html(event.about) +
       "</p>" +
       "<h2>Local</h2><p>" +
-      venue +
+      html(program[i].venue) +
       " · " +
-      place +
+      html(program[i].city) +
       "</p></div>" +
       '<section class="admission"><h2>Ingressos</h2><p>' +
       time(i) +
       "</p>" +
       '<table class="ticket-prices"><thead><tr><th>Setor</th><th>Inteira</th><th>Meia</th></tr></thead><tbody>' +
-      prices
+      event.sectors
         .map(
-          (price, zone) =>
-            `<tr><th scope="row">${sectors[zone]}</th><td>R$ ${price}</td><td>R$ ${price / 2}</td></tr>`,
+          (s) =>
+            '<tr><th scope="row">' +
+            html(s.name) +
+            "</th><td>" +
+            money(s.cents / 100) +
+            "</td><td>" +
+            money(Math.round(s.cents / 2) / 100) +
+            "</td></tr>",
         )
         .join("") +
       "</tbody></table>" +
@@ -223,14 +219,13 @@ export function startEvents({ icons, onPage }) {
     $("#booking").hidden = !map;
     $("#events").setAttribute("aria-current", listing ? "page" : "false");
     if (listing) {
-      if (!$("#featured").firstElementChild) feature(0);
+      if (program.length && !$("#featured").firstElementChild) feature(0);
       filter();
     } else if (!map) detail(i);
     document.title =
-      (listing
-        ? "Eventos em São Paulo"
-        : shows[i] + (map ? " • Lugares" : "")) + " • ViuTicket";
-    onPage(map ? i : null, map ? program[i].cover : null);
+      (listing ? heading : program[i].title + (map ? " • Lugares" : "")) +
+      " • ViuTicket";
+    onPage(map ? program[i] : null);
     if (!initial) {
       $(
         listing ? "#agendaTitle" : map ? "#bookingTitle" : "#detailTitle",
@@ -269,5 +264,8 @@ export function startEvents({ icons, onPage }) {
   });
   window.addEventListener(offline ? "hashchange" : "popstate", () => route());
   route(true);
-  return (i) => navigate(href(detailUrl(i) + "/lugares"));
+  return (id) => {
+    const i = program.findIndex((e) => e.id === id);
+    navigate(href(i === -1 ? "/eventos" : detailUrl(i) + "/lugares"));
+  };
 }

@@ -28,17 +28,21 @@ async function account(request, verifyGoogle) {
   if (uuid.test(token))
     return { owner: await ownerKey(token), signedIn: false };
   if (!verifyGoogle || token.length > 8192) return null;
-  const uid = await verifyGoogle(token);
-  if (!uid) return null;
-  return { owner: await ownerKey("firebase:" + uid), signedIn: true };
+  const profile = await verifyGoogle(token);
+  if (!profile) return null;
+  return {
+    owner: await ownerKey("firebase:" + profile.uid),
+    signedIn: true,
+    admin: profile.admin,
+  };
 }
-function validate(data) {
+function validate(data, dynamic) {
   if (
     !data ||
     typeof data.id !== "string" ||
     !uuid.test(data.id) ||
     !Number.isInteger(data.show) ||
-    !shows[data.show] ||
+    (dynamic ? data.show < 0 || data.show >= 100 : !shows[data.show]) ||
     !Array.isArray(data.items) ||
     !data.items.length ||
     data.items.length > maxSeats
@@ -58,7 +62,7 @@ function validate(data) {
   }
   return true;
 }
-async function book(request, storage, owner) {
+async function book(request, storage, owner, dynamic) {
   if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json")
     return error(415, "Use JSON.");
   if (Number(request.headers.get("Content-Length")) > 4096)
@@ -71,7 +75,7 @@ async function book(request, storage, owner) {
   } catch {
     return error(400, "JSON inválido.");
   }
-  if (!validate(input))
+  if (!validate(input, dynamic))
     return error(400, "Verifique os assentos e os tipos de entrada.");
   const { id, show } = input;
   // Só os números das cadeiras e a modalidade entram no cálculo.
@@ -83,11 +87,60 @@ async function book(request, storage, owner) {
   const now = Date.now(),
     expires = now + holdMinutes * 60000;
 
-  return storage("reserve", { id, owner, show, items, cents, now, expires });
+  return storage("reserve", {
+    id,
+    owner,
+    show,
+    items,
+    cents,
+    now,
+    expires,
+    revision: input.revision ?? 0,
+  });
 }
 async function route(request, storage, verifyGoogle) {
   const { pathname } = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
+  if (verifyGoogle && request.method === "GET") {
+    if (pathname === "/api/catalog") return storage("catalog");
+    const art = pathname.match(/^\/api\/art\/(\d{1,2})\/(cover|banner)$/);
+    if (art) return storage("art", { id: Number(art[1]), kind: art[2] });
+    const map = pathname.match(/^\/api\/availability\/(\d{1,2})$/);
+    if (map) return storage("availability", { id: Number(map[1]) });
+  }
+  if (verifyGoogle && pathname.startsWith("/api/admin/")) {
+    const identity = await account(request, verifyGoogle);
+    if (!identity) return error(401, "Entre com o Google.");
+    if (identity.admin !== true)
+      return error(403, "Conta sem acesso administrativo.");
+    if (request.method === "GET") {
+      if (pathname === "/api/admin/access") return json({ admin: true });
+      if (pathname === "/api/admin/events") return storage("adminEvents");
+      if (pathname === "/api/admin/reservations")
+        return storage("reservations");
+      const art = pathname.match(
+        /^\/api\/admin\/art\/(\d{1,2})\/(cover|banner)$/,
+      );
+      if (art)
+        return storage("art", {
+          id: Number(art[1]),
+          kind: art[2],
+          admin: true,
+        });
+    }
+    if (pathname === "/api/admin/events" && request.method === "POST") {
+      if (
+        request.headers.get("Content-Type")?.split(";")[0] !==
+        "application/json"
+      )
+        return error(415, "Use JSON.");
+      const input = await request.json().catch(() => null);
+      if (!input || typeof input !== "object")
+        return error(400, "Confira os dados do evento.");
+      return storage("save", input);
+    }
+    return error(404, "Rota inexistente.");
+  }
   if (request.method === "GET") {
     if (pathname === "/api/layout") return storage("layout");
     if (pathname === "/api/stage") return storage("stage");
@@ -120,7 +173,8 @@ async function route(request, storage, verifyGoogle) {
     return storage("import", { owner, guest: await ownerKey(session), ids });
   }
   if (request.method === "GET") return storage("history", { owner });
-  if (request.method === "POST") return book(request, storage, owner);
+  if (request.method === "POST")
+    return book(request, storage, owner, !!verifyGoogle);
   return error(405, "Método não permitido.");
 }
 

@@ -2,6 +2,17 @@
   "indexes": [],
   "fieldOverrides": [
     {
+      "collectionGroup": "orders",
+      "fieldPath": "createdAt",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    { "collectionGroup": "program", "fieldPath": "events", "indexes": [] },
+    { "collectionGroup": "art", "fieldPath": "jpeg", "indexes": [] },
+    {
       "collectionGroup": "events",
       "fieldPath": "holds",
       "indexes": []

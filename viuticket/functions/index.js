@@ -8,10 +8,19 @@ const local = process.env.FUNCTIONS_EMULATOR === "true";
 async function verifyGoogle(token) {
   try {
     const claims = await getAuth().verifyIdToken(token);
-    return claims.firebase.sign_in_provider === "google.com" &&
-      claims.email_verified === true
-      ? claims.uid
-      : null;
+    if (
+      claims.firebase.sign_in_provider !== "google.com" ||
+      !claims.email_verified
+    )
+      return null;
+    const email =
+      local && process.env.GCLOUD_PROJECT === "demo-viuticket"
+        ? "gestor@example.com"
+        : process.env.VIUTICKET_ADMIN_EMAIL;
+    return {
+      uid: claims.uid,
+      admin: !!email && claims.email?.toLowerCase() === email.toLowerCase(),
+    };
   } catch (error) {
     if (
       [
@@ -42,7 +51,9 @@ export const viuticketApi = onRequest(
       "https://" + project + ".firebaseapp.com",
     ];
     if (local) origins.push("http://127.0.0.1:5010", "http://localhost:5010");
-    if (req.rawBody?.length > 4096) {
+    if (
+      req.rawBody?.length > (req.path === "/api/admin/events" ? 900000 : 4096)
+    ) {
       res
         .set("Cache-Control", "no-store")
         .status(413)

@@ -93,7 +93,7 @@ try {
   $("#featured .show-action").click();
   assert.equal($("#detailTitle").textContent, "Aurora Live Tour");
   assert.equal(document.querySelectorAll(".ticket-prices tbody tr").length, 3);
-  assert.match($(".ticket-prices").textContent, /R\$ 80/);
+  assert.match($(".ticket-prices").textContent, /R\$ 80,00/);
   $("#detail .show-action").click();
   assert.equal(window.location.pathname, "/evento/aurora-live-tour/lugares");
   assert.equal($("#booking").hidden, false);

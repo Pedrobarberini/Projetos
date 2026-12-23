@@ -20,6 +20,7 @@ async function check(path, local = path) {
   return actual.toString("utf8");
 }
 const html = await check("/");
+assert.match(await check("/admin", "/admin.html"), /Painel administrativo/);
 assert.match(html, /Eventos em São Paulo/);
 await Promise.all(
   ["/eventos", "/evento/aurora-live-tour", "/evento/festival-neon/lugares"].map(

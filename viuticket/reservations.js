@@ -1,18 +1,8 @@
-import {
-  dates,
-  shows,
-  prices,
-  seats,
-  holdMinutes,
-} from "./functions/catalog.js";
-import { program, place, venue, sectors } from "./events.js";
+import { seats, holdMinutes } from "./functions/catalog.js";
+import { initial, ticketCents, zoneFor } from "./functions/program.js";
+import { money, html, schedule, program, defaultCover } from "./display.js";
 import { serverNow } from "./client.js";
-
-const reais = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-});
-export const money = (n) => reais.format(n);
+const eventOf = (o) => o.event ?? initial[o.show];
 const seatNames = (o) => o.ids.map((i) => seats[i].id).join(", ");
 
 // A planta tem corredores entre os blocos. Não junte lugares separados por um deles.
@@ -40,9 +30,10 @@ export function suggestSeats(layout, zone, count, unavailable) {
 }
 
 function eventHeading(o) {
-  return `<div class="pass-head"><img src="${program[o.show].cover}" alt="">
-    <div><strong>${shows[o.show]}</strong><small>${dates[o.show]} · 21h</small>
-    <small>${venue} · ${place}</small></div></div>`;
+  const event = eventOf(o);
+  return `<div class="pass-head"><img src="${program.find((e) => e.id === o.show)?.cover ?? defaultCover(o.show)}" alt="">
+    <div><strong>${html(event.title)}</strong><small>${html(schedule(event))}</small>
+    <small>${html(event.venue)} · ${html(event.city)}</small></div></div>`;
 }
 
 function totalLine(o) {
@@ -53,11 +44,13 @@ export function review(o, cart) {
   return `<div class="pass">${eventHeading(o)}
     ${o.ids
       .map((i) => {
-        const { id, zone } = seats[i];
+        const { id } = seats[i];
+        const event = eventOf(o);
+        const zone = zoneFor(event, i);
         const rate = cart.get(i);
-        return `<div class="row pass-seat"><div><b>${sectors[zone]} · ${id}</b>
+        return `<div class="row pass-seat"><div><b>${html(event.sectors[zone].name)} · ${id}</b>
         <small>${rate === 1 ? "Inteira" : "Meia-entrada"}</small></div>
-        <b>${money(prices[zone] * rate)}</b></div>`;
+        <b>${money(ticketCents(event, i, rate) / 100)}</b></div>`;
       })
       .join("")}
     ${totalLine(o)}</div>`;
@@ -81,10 +74,11 @@ export function proof(o) {
   const date = Number.isFinite(o.createdAt)
     ? new Date(o.createdAt).toLocaleString("pt-BR")
     : "";
-  const lines = sectors.map((name, zone) => {
-    const ids = o.ids.filter((i) => seats[i].zone === zone);
+  const event = eventOf(o);
+  const lines = event.sectors.map(({ name }, zone) => {
+    const ids = o.ids.filter((i) => zoneFor(event, i) === zone);
     return ids.length
-      ? `<div class="row pass-seat"><b>${name}</b><strong>${seatNames({ ids })}</strong></div>`
+      ? `<div class="row pass-seat"><b>${html(name)}</b><strong>${seatNames({ ids })}</strong></div>`
       : "";
   });
   return `<div class="pass proof">${eventHeading(o)}${status(o)}

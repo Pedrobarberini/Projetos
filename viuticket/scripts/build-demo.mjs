@@ -16,7 +16,7 @@ const demo = {
     ignore,
     headers,
     rewrites: config.hosting.rewrites.filter(
-      (rule) => rule.destination === "/index.html",
+      (rule) => rule.destination,
     ),
   },
   emulators: { hosting, ui },

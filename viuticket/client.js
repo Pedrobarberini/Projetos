@@ -20,7 +20,7 @@ function session() {
 }
 async function request(path, body, user) {
   const headers = {};
-  if (path === "orders" || path === "orders/import") {
+  if (user || path === "orders" || path === "orders/import") {
     // Uma falha ao renovar o token nunca deve criar um pedido de visitante.
     const token = user ? await user.getIdToken() : session();
     headers.Authorization = "Bearer " + token;
@@ -42,7 +42,10 @@ async function request(path, body, user) {
   if (Number.isFinite(serverTime)) clockOffset = serverTime - Date.now();
   return response.json();
 }
-export const inventory = () => request("availability");
+export const inventory = (id) =>
+  request("availability" + (id === undefined ? "" : "/" + id));
+export const catalog = () => request("catalog");
+export const adminAccess = (user) => request("admin/access", undefined, user);
 export const historyForSession = (user) => request("orders", undefined, user);
 export const reserve = (payload, user) => request("orders", payload, user);
 export const importGuestOrders = (user, session, guests) => {

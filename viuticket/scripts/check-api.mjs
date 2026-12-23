@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkPanel } from "./check-panel.mjs";
 import { readFile } from "node:fs/promises";
 import { seats } from "../functions/catalog.js";
 import { initializeApp, deleteApp } from "firebase/app";
@@ -206,6 +207,91 @@ try {
     headers: { Authorization: "Bearer " + pc },
   });
   assert.equal(direct.status, 403);
+  // O catálogo usa a mesma identidade Google, sem conceder acesso a visitantes.
+  const manager = await login(devices[2], "gestor");
+  assert.equal((await api("admin/events")).status, 401);
+  for (const token of [pc, sessions[0]]) {
+    assert.equal((await api("admin/events", token, {})).status, 403);
+    assert.equal((await api("admin/reservations", token)).status, 403);
+  }
+  const defaults = await (await api("catalog")).json();
+  assert.equal(defaults.length, 3);
+  const draft = {
+    ...defaults[0],
+    id: null,
+    title: "São Paulo & Jazz",
+    published: false,
+    sectors: [
+      { name: "Pista", end: 6, cents: 12345 },
+      { name: "Superior", end: 12, cents: 6500 },
+    ],
+  };
+  const save = (body) => api("admin/events", manager, body);
+  assert.equal(
+    (await save({ ...draft, sectors: [draft.sectors[0]] })).status,
+    400,
+  );
+  assert.equal((await save({ ...draft, title: "<img>" })).status, 400);
+  assert.equal((await save({ ...draft, published: true })).status, 400);
+  const jpeg = await readFile("shows/aurora.jpg");
+  const created = await save({
+    ...draft,
+    images: { cover: jpeg.toString("base64") },
+  });
+  assert.equal(created.status, 201);
+  const show = await created.json();
+  assert.equal(show.id, 3);
+  assert.equal((await api("art/3/cover")).status, 404);
+  assert.equal((await api("admin/art/3/cover", manager)).status, 200);
+  assert.equal((await (await api("catalog")).json()).length, 3);
+  const publish = await save({ ...show, published: true });
+  assert.equal(publish.status, 200);
+  assert.equal((await save(show)).status, 409);
+  const live = await publish.json();
+  assert.equal((await (await api("catalog")).json()).at(-1).title, show.title);
+  assert.deepEqual(
+    Buffer.from(await (await api("art/3/cover")).arrayBuffer()),
+    jpeg,
+  );
+  const request = {
+    ...orders[0],
+    id: crypto.randomUUID(),
+    show: 3,
+    revision: live.revision,
+    items: [
+      { seat: 2, rate: 0.5 },
+      { seat: 239, rate: 1 },
+    ],
+  };
+  const bookShow = (body) => api("orders", pc, body);
+  assert.equal((await bookShow({ ...request, revision: 1 })).status, 412);
+  const sale = await bookShow(request);
+  assert.equal(sale.status, 201);
+  const ticket = await sale.json();
+  assert.equal(ticket.total, 126.73);
+  assert.equal((await (await api("availability/3")).json()).length, 2);
+  const report = await api("admin/reservations", manager);
+  assert.equal(report.status, 200);
+  const rows = await report.json();
+  assert.ok(rows.length > 1 && rows.some((o) => o.id === ticket.id));
+  assert.ok(rows.every((o) => !o.owner && !o.email));
+  assert.equal(
+    (await save({ ...live, title: "Outro nome", published: false })).status,
+    200,
+  );
+  assert.equal(
+    (await bookShow({ ...request, id: crypto.randomUUID() })).status,
+    412,
+  );
+  assert.deepEqual(await (await bookShow(request)).json(), ticket);
+  assert.equal(
+    (await history(pc)).find((o) => o.id === ticket.id).event.title,
+    show.title,
+  );
+  console.log(
+    "Admin, imagens, preços por setor, revisão, publicação e reservas verificados.",
+  );
+  await checkPanel(origin, manager, pc);
   console.log(
     "Login Google em dois dispositivos, isolamento, importação e saída verificados no emulador.",
   );

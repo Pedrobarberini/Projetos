@@ -8,7 +8,20 @@ Demonstração de bilheteria com 240 lugares, seleção 2D e vista 3D estimada. 
 
 A página inicial e a [agenda](https://viuticket-286d25af0e.web.app/eventos) mostram a programação de São Paulo. Pesquise por nome ou local, filtre por estilo e abra um cartão ou um destaque. Cada apresentação tem uma página própria, com data, horário, local e valores de inteira e meia-entrada. **Escolher lugares** abre o mapa 2D e a vista 3D. Os links de [detalhes](https://viuticket-286d25af0e.web.app/evento/aurora-live-tour) e de [lugares](https://viuticket-286d25af0e.web.app/evento/aurora-live-tour/lugares) podem ser compartilhados. Nenhuma seleção de poltronas ou informação de conta é enviada no link.
 
-O catálogo usa a ordem dos eventos em `functions/catalog.js`, que também identifica as reservas no banco. Preserve os índices ao acrescentar apresentações. Em `events.js`, cada evento recebe um endereço, um estilo musical, uma descrição e imagens. A agenda e os detalhes dispensam consultas ao inventário. Apenas o mapa aberto atualiza as reservas periodicamente.
+O site carrega os eventos publicados e futuros em `GET /api/catalog`. O mapa consulta `/api/availability/{id}`. A ordem de exibição segue a data. Cada evento conserva seu número e endereço mesmo quando o título muda. As três apresentações de exemplo mantêm as poltronas bloqueadas para demonstração. Novos eventos começam com os 240 lugares livres.
+
+## Painel administrativo
+
+Entre em [Administração](https://viuticket-286d25af0e.web.app/admin) com a conta Google autorizada. Também há um atalho em **Minha conta** para o administrador.
+
+1. Clique em **Novo evento** ou **Editar**. Preencha nome, data e horário de Brasília, categoria, local, cidade e descrição. Escolha a capa e, se quiser, um banner. O navegador reduz os arquivos JPG, PNG ou WebP de até 12 MB antes do envio.
+2. Divida as fileiras A a L em um a seis setores consecutivos. Cada fileira tem vinte lugares. Informe o valor da inteira por setor. A meia é calculada em centavos, com arredondamento para cima quando necessário.
+3. Salve um rascunho ou publique. A capa é obrigatória para publicar um evento novo. Retirar um evento da agenda preserva as reservas. Uma alteração do cadastro exige que quem estava com o mapa aberto recarregue a página antes de concluir o pedido.
+4. Em **Reservas**, consulte as últimas 200 reservas, filtre por evento ou situação e busque pelo código ou pela cadeira. O painel atualiza a cada 30 segundos quando está visível e sem formulário aberto. Os totais de reservas e lugares se referem a essa consulta.
+
+O Admin SDK verifica o token Google, o e-mail verificado e a correspondência com `VIUTICKET_ADMIN_EMAIL` no servidor. Antes de publicar a função em outra máquina, configure essa variável em `functions/.env.viuticket-286d25af0e`, ignorado pelo Git. Sem a variável, nenhum usuário entra no painel. O emulador usa uma conta de teste exclusiva do projeto fictício. Os clientes continuam sem acesso direto ao Firestore.
+
+O documento `program/current` mantém até 100 cadastros. Antes da primeira gravação a API usa `functions/program.js`. As imagens JPEG ficam em documentos separados de `art`. Eventos e imagens são gravados juntos. Ao reservar, a transação verifica a revisão publicada, calcula o preço e salva os dados do evento no pedido. O relatório usa o índice de grupo de coleções `orders.createdAt` e não envia tokens, identificadores de sessão nem contatos ao painel.
 
 As fotos ilustrativas são do Unsplash e estão incluídas no pacote da interface. Veja o [destaque](https://unsplash.com/photos/silhouette-of-woman-singing-on-stage-lds8U6yTP9w) e as capas de [Aurora Live Tour](https://images.unsplash.com/photo-1506157786151-b8491531f063), [Horizonte Acústico](https://images.unsplash.com/photo-1510915361894-db8b60106cb1) e [Festival Neon](https://images.unsplash.com/photo-1470225620780-dba8ba36b745).
 
