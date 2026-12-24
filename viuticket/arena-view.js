@@ -5,8 +5,7 @@ import { createRenderer, software } from "./raster.js";
 import { point } from "./floor.js";
 import { interpolate } from "./functions/drawing.js";
 
-const lightScale = (p) =>
-  Math.max(1, Math.min(18, Math.max(p.stageW, p.stageH) / 9));
+import { eyeHeight, lightScale, stageTargetHeight } from "./sight.js";
 function platform(mesh, p) {
   if (!p.round) {
     // O palco do auditório original é orientado e redimensionado para a nova planta.
@@ -21,7 +20,15 @@ function platform(mesh, p) {
           0.5 - (data[i + 2] + 2.97) / 3.36,
         );
         data[i] = x;
-        data[i + 1] *= lightScale(p);
+        // Altura real informada para o piso. Acima dele preserve a escala
+        // vertical do cenário e da pessoa que está no palco.
+        const y0 = data[i + 1];
+        data[i + 1] =
+          p.deck === undefined
+            ? y0 * lightScale(p)
+            : y0 > 0.65
+              ? p.deck + (y0 - 0.65)
+              : y0 * (p.deck / 0.65);
         data[i + 2] = y;
         continue;
       }
@@ -76,8 +83,9 @@ function platform(mesh, p) {
 const position = (s) => ({ x: s.mx, y: s.y + 0.66, z: s.my });
 export function arenaCamera(p, seat, aspect, overview, turn = 0, tilt = 0) {
   const height = Math.max(
+    ...(p.obstacles ?? []).map((o) => o.top),
     ...p.blocks.map((b) => b.elevation + b.rows * b.rise + 1),
-    5 * lightScale(p),
+    p.deck === undefined ? 5 * lightScale(p) : p.deck + 4.35,
   );
   const size = Math.max(p.width, p.height, height, 10);
   let cam;
@@ -113,9 +121,9 @@ export function arenaCamera(p, seat, aspect, overview, turn = 0, tilt = 0) {
     cam.lookAt(center);
   } else {
     cam = new PerspectiveCamera(61, aspect, 0.08, size * 4);
-    cam.position.set(seat.mx, seat.y + 1.23, seat.my);
+    cam.position.set(seat.mx, seat.y + eyeHeight, seat.my);
     cam.rotation.order = "YXZ";
-    cam.lookAt(0, 2.1 * lightScale(p), 0);
+    cam.lookAt(0, stageTargetHeight(p), 0);
     cam.rotation.y += turn;
     cam.rotation.x = clamp(cam.rotation.x + tilt, -1.25, 1.25);
   }
@@ -123,10 +131,60 @@ export function arenaCamera(p, seat, aspect, overview, turn = 0, tilt = 0) {
   return cam;
 }
 
+function structures(mesh, obstacles) {
+  for (const o of obstacles) {
+    if (o.wall) {
+      const angle = -Math.atan2(o.v, o.u);
+      mesh.box(
+        o.cx,
+        (o.top + o.base) / 2,
+        o.cy,
+        o.half * 2,
+        o.top - o.base,
+        o.r * 2,
+        [173, 116, 106],
+        angle,
+      );
+      // Feche também a face inferior de uma parede elevada.
+      const corner = (i, j) => [
+        o.cx + i * o.u * o.half - j * o.v * o.r,
+        o.base,
+        o.cy + i * o.v * o.half + j * o.u * o.r,
+        0.27,
+        0.16,
+        0.14,
+      ];
+      mesh.quad(corner(1, 1), corner(-1, 1), corner(-1, -1), corner(1, -1));
+    } else {
+      const ring = (i, h) => {
+        const t = (i * Math.PI) / 16;
+        const k = 0.67 + 0.24 * Math.cos(t + 0.7) + (h === o.top ? 0.1 : 0);
+        return [
+          o.cx + Math.cos(t) * o.r,
+          h,
+          o.cy + Math.sin(t) * o.r,
+          k,
+          k * 0.66,
+          k * 0.48,
+        ];
+      };
+      for (let i = 0; i < 32; i++) {
+        const a = ring(i, o.base),
+          b = ring(i + 1, o.base),
+          c = ring(i + 1, o.top),
+          d = ring(i, o.top);
+        mesh.quad(a, b, c, d);
+        mesh.tri(a, b, [o.cx, o.base, o.cy, 0.25, 0.17, 0.12]);
+        mesh.tri(c, d, [o.cx, o.top, o.cy, 0.98, 0.8, 0.62]);
+      }
+    }
+  }
+}
 export function arenaMesh(p, seats, palette, unavailable, cart, focus) {
   const mesh = builder(),
     from = seats[focus];
   platform(mesh, p);
+  structures(mesh, p.obstacles ?? []);
   // Superfície de cada setor. Limite de subdivisões independente da capacidade.
   for (const b of p.blocks) {
     const segments = p.round ? Math.min(22, b.columns) : 1;

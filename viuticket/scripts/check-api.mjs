@@ -359,6 +359,15 @@ try {
   const custom = (await (await api("catalog")).json()).find((e) => e.id === 5);
   assert.equal(custom.drawing.areas[1].corners[0].x, 80);
   assert.equal(custom.drawing.areas[1].elevation, 2);
+  assert.equal(custom.drawing.obstacles[0].height, 6);
+  assert.equal(custom.drawing.deck, 1.5);
+  assert.equal(custom.drawing.obstacles[1].x, 400);
+  const malformed = structuredClone(custom);
+  malformed.drawing.obstacles[0].height = -3;
+  assert.equal((await save(malformed)).status, 400);
+  const relocated = structuredClone(custom);
+  relocated.drawing.obstacles[1].x = 350;
+  assert.equal((await save(relocated)).status, 409);
   assert.ok(!JSON.stringify(custom).includes("/9j/"));
   assert.equal((await api("art/5/plan")).status, 404);
   assert.equal((await api("admin/art/5/plan", pc)).status, 403);

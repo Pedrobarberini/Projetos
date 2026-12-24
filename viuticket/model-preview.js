@@ -1,6 +1,7 @@
 import { createArenaView } from "./arena-view.js";
 import { makeSeats, middleSeat } from "./floor.js";
 import { html } from "./display.js";
+import { sightPanel } from "./sight-panel.js";
 
 const $ = (s) => document.querySelector(s);
 const colors = [
@@ -25,15 +26,28 @@ export function modelPreview() {
     drag,
     renderFrame;
   const cart = new Map();
+  let seats, fromSeat;
+  const getSeats = () => (seats ??= makeSeats(plan));
+  const sight = sightPanel({
+    getSeats,
+    look(i) {
+      fromSeat = i;
+      turn = tilt = 0;
+      picker.value = "-2";
+      mode(true);
+      draw();
+    },
+  });
   function draw() {
     if (!plan || !three || !canvas.clientWidth || !$("#editor").open) return;
     if (!view) {
       view = createArenaView(plan);
-      view.update(makeSeats(plan), cart, () => false, colors);
+      view.update(getSeats(), cart, () => false, colors);
     }
     const zone = Number(picker.value);
-    const seat = middleSeat(plan.blocks[zone] ?? plan.blocks[0]);
-    view.draw(canvas, seat, cart, zone < 0, turn, tilt, false, !!drag);
+    const seat =
+      zone === -2 ? fromSeat : middleSeat(plan.blocks[zone] ?? plan.blocks[0]);
+    view.draw(canvas, seat, cart, zone === -1, turn, tilt, false, !!drag);
   }
   function mode(value) {
     three = value;
@@ -45,6 +59,8 @@ export function modelPreview() {
     if (three && plan) timer = setTimeout(draw, 120);
   }
   function reset() {
+    sight.reset();
+    seats = fromSeat = null;
     plan = view = drag = null;
     turn = tilt = 0;
     three = true;
@@ -54,13 +70,18 @@ export function modelPreview() {
     $("#planDrawing").hidden = false;
   }
   function update(next, sectors) {
+    seats = null;
     view = null;
     plan = next;
+    sight.update(plan, sectors);
     $("#previewSwitch").hidden = !plan;
     if (plan) {
       const selected = picker.value;
       picker.innerHTML =
         '<option value="-1">Visão geral</option>' +
+        (plan.obstacles?.length
+          ? '<option value="-2" disabled>Da cadeira indicada</option>'
+          : "") +
         sectors
           .map(
             (s, i) =>
@@ -72,7 +93,15 @@ export function modelPreview() {
           )
           .join("");
       picker.value =
-        selected !== "" && Number(selected) < sectors.length ? selected : "-1";
+        selected === "-2"
+          ? plan.obstacles?.length &&
+            Number.isInteger(fromSeat) &&
+            fromSeat < plan.count
+            ? "-2"
+            : "-1"
+          : selected !== "" && Number(selected) < sectors.length
+            ? selected
+            : "-1";
     }
     mode(three);
   }
@@ -80,15 +109,20 @@ export function modelPreview() {
   $("#see2d").onclick = () => mode(false);
   picker.onchange = () => {
     turn = tilt = 0;
+    const zone = Number(picker.value);
+    if (zone < 0) sight.overview();
+    else if (plan.obstacles?.length)
+      sight.inspect(middleSeat(plan.blocks[zone]), false);
     draw();
   };
   canvas.onpointerdown = (e) => {
     if (e.button !== 0) return;
-    drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId, distance: 0 };
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = (e) => {
     if (drag?.id !== e.pointerId) return;
+    drag.distance += Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
     turn += ((e.clientX - drag.x) * 3) / canvas.clientWidth;
     tilt = Math.max(
       -0.8,
@@ -102,7 +136,16 @@ export function modelPreview() {
         draw();
       });
   };
-  canvas.onpointerup = canvas.onpointercancel = () => {
+  canvas.onpointerup = canvas.onpointercancel = (e) => {
+    if (
+      e.type === "pointerup" &&
+      drag?.distance < 5 &&
+      picker.value === "-1" &&
+      plan?.obstacles?.length
+    ) {
+      const index = view?.pick(canvas, e.clientX, e.clientY);
+      if (index != null) sight.inspect(index);
+    }
     drag = null;
     draw();
   };

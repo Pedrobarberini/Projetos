@@ -522,6 +522,27 @@ p {
   border-top: 1px solid var(--line);
   padding: 16px 0;
 }
+.view-ring {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 3px solid #ff616d;
+}
+.view-ring.partial {
+  border: 3px dashed #ffb343;
+}
+.sight-note,
+.pass .sight-note {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 750;
+  padding: 6px 9px;
+  border-radius: 8px;
+  margin: 8px 0;
+  color: var(--text);
+  background: color-mix(in srgb, #ff984c 17%, var(--card));
+}
 .item .row + .row {
   margin-top: 9px;
 }

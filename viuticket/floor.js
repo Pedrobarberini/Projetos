@@ -1,5 +1,12 @@
 import { sections, sides, stages, rowLabel } from "./functions/layout.js";
 import { interpolate } from "./functions/drawing.js";
+import {
+  projectObstacle,
+  stageSamples,
+  stageTargetHeight,
+  visibility,
+  warnings,
+} from "./sight.js";
 
 // Unidades de uma cadeira. X cresce para a direita e Y para baixo na planta.
 const vectors = [
@@ -83,7 +90,12 @@ function fromDrawing(blocks, drawing) {
     b.rise = area.rise / 100;
     count += b.count;
   }
+  const obstacles = (drawing.obstacles ?? []).map((o) =>
+    projectObstacle(o, pitch, origin),
+  );
   const all = [...stageCorners, ...blocks.flatMap((b) => b.corners)];
+  for (const o of obstacles)
+    all.push({ x: o.left, y: o.minY }, { x: o.right, y: o.maxY });
   const xs = all.map((p) => p.x),
     ys = all.map((p) => p.y);
   const left = Math.min(...xs),
@@ -95,11 +107,27 @@ function fromDrawing(blocks, drawing) {
       b = stageCorners[(i + 1) % 4];
     return Math.hypot(a.x - b.x, a.y - b.y);
   };
+  const stageW = (length(0) + length(2)) / 4,
+    stageH = (length(1) + length(3)) / 4;
+  const deck = obstacles.length ? (drawing.deck ?? 1) : undefined;
+  const sx = stageCorners.map((p) => p.x),
+    sy = stageCorners.map((p) => p.y);
   return {
     blocks,
     stageCorners,
-    stageW: (length(0) + length(2)) / 4,
-    stageH: (length(1) + length(3)) / 4,
+    stageW,
+    stageH,
+    pitch,
+    obstacles,
+    samples: stageSamples(stageCorners),
+    stageBounds: {
+      left: Math.min(...sx),
+      right: Math.max(...sx),
+      minY: Math.min(...sy),
+      maxY: Math.max(...sy),
+    },
+    deck,
+    targetHeight: stageTargetHeight({ stageW, stageH, deck }),
     count,
     width: right - left + 4,
     height: bottom - top + 4,
@@ -199,6 +227,22 @@ export function makeSeats(plan) {
       }
   return seats;
 }
+// Para comprovantes antigos, reprojete apenas os assentos do pedido.
+export function orderSight(event) {
+  if (!event.drawing?.obstacles?.length) return () => "";
+  const plan = makePlan(event);
+  return (i) => {
+    const b = plan.blocks.find((b) => i >= b.start && i < b.start + b.count);
+    if (!b) return "";
+    const offset = i - b.start;
+    return warnings[
+      visibility(
+        plan,
+        place(b, Math.floor(offset / b.columns), offset % b.columns),
+      )
+    ];
+  };
+}
 export const middleSeat = (b) =>
   b.start +
   Math.floor((b.rows - 1) / 2) * b.columns +
@@ -278,11 +322,15 @@ export function floorSVG(
         const p = point(b, r - b.first, s.x + side * 1.15);
         result += `<text x="${p.x}" y="${p.y}" dy=".34em" font-size=".43" fill="var(--muted)">${rowLabel(r)}</text>`;
       }
+      const risk = off ? 0 : visibility(plan, s);
+      const note = risk ? " · " + warnings[risk] : "";
       const button =
         seats && !off
-          ? `class="seat" role="button" tabindex="0" data-i="${i}" aria-label="${id}" aria-pressed="${!!selected}"`
+          ? `class="seat" role="button" tabindex="0" data-i="${i}" aria-label="${id}${note}" aria-pressed="${!!selected}"`
           : "";
-      result += `<circle cx="${x}" cy="${y}" r=".38" fill="${fill}" ${button}><title>${id}${off ? " · Indisponível" : prices ? " · " + prices[zone] : ""}</title></circle>`;
+      result += `<circle cx="${x}" cy="${y}" r=".38" fill="${fill}" ${button}><title>${id}${off ? " · Indisponível" : prices ? " · " + prices[zone] : ""}${note}</title></circle>`;
+      if (risk)
+        result += `<circle data-sight="${risk}" cx="${x}" cy="${y}" r=".39" fill="none" stroke="${risk === 2 ? "#ff616d" : "#ffb343"}" stroke-width=".105" ${risk === 1 ? 'stroke-dasharray=".26 .14"' : ""} pointer-events="none"/>`;
       if (i === target)
         result += `<circle cx="${x}" cy="${y}" r=".48" fill="none" stroke="var(--text)" stroke-width=".07" pointer-events="none"/>`;
       if (selected || f.w < 21) {
@@ -303,6 +351,13 @@ export function floorSVG(
       for (const b of plan.blocks)
         for (let r = 0; r < b.rows; r++)
           for (let c = 0; c < b.columns; c++) append(place(b, r, c));
+  }
+  for (const o of plan.obstacles ?? []) {
+    const stroke = Math.max(0.02, Math.min(o.r * 0.15, f.w / 700));
+    const shape = o.wall
+      ? `rect x="${-o.half}" y="${-o.r}" width="${o.half * 2}" height="${o.r * 2}" transform="translate(${o.cx} ${o.cy}) rotate(${(Math.atan2(o.v, o.u) * 180) / Math.PI})"`
+      : `circle cx="${o.cx}" cy="${o.cy}" r="${o.r}"`;
+    result += `<${shape} fill="#60414e" fill-opacity=".77" stroke="#ff9e7f" stroke-width="${stroke}" pointer-events="none"/>`;
   }
   return result + "</svg>";
 }

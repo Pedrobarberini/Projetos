@@ -228,6 +228,43 @@ export async function checkPanel(origin, manager, customer, arena) {
     mark(40, 350, 80, 360, $('[data-corner="0"]'));
     $("#elevation").value = "2";
     $("#elevation").dispatchEvent(new window.Event("input"));
+    $("#addWall").click();
+    mark(8, 335, 8, 335);
+    mark(792, 335, 792, 335);
+    $("#objectHeight").value = "6";
+    $("#objectHeight").dispatchEvent(new window.Event("input"));
+    $("#addPillar").click();
+    mark(395, 111, 395, 111);
+    mark(395, 111, 400, 111, $('[data-structure="1"]'));
+    $("#deleteStructure").click();
+    assert.equal(
+      document.querySelectorAll("#marks [data-structure]").length,
+      1,
+    );
+    $("#undoMark").click();
+    assert.equal(
+      document.querySelectorAll("#marks [data-structure]").length,
+      2,
+    );
+    $("#stopStructure").click();
+    $("#deckHeight").value = "1.5";
+    $("#deckHeight").dispatchEvent(new window.Event("input"));
+    await wait(() => $("#sightList button"));
+    assert.match($("#sightCount").textContent, /Total · 120/);
+    $("#sightFilter").value = "1";
+    $("#sightFilter").dispatchEvent(new window.Event("change"));
+    $("#nextRisk").click();
+    assert.match(
+      $("#sightResult").textContent,
+      /parcialmente obstruída.*Pilar 2/,
+    );
+    $("#inspectCode").value = "L20";
+    $("#inspectSeat").click();
+    assert.match(
+      $("#sightResult").textContent,
+      /L20.*Visão obstruída.*Parede 1/,
+    );
+    assert.equal($("#viewFrom").value, "-2");
     $("#see2d").click();
     assert.ok(!$("#planDrawing").hidden && $("#planDrawing polygon"));
     Object.defineProperties($("#model"), {
@@ -238,7 +275,9 @@ export async function checkPanel(origin, manager, customer, arena) {
     assert.ok(!$("#preview3d").hidden);
     await wait(() => $("#model").width === 240);
     assert.ok($("#model").toDataURL().length > 1000);
-    for (const input of document.querySelectorAll(".zonePrice,#elevation"))
+    for (const input of document.querySelectorAll(
+      ".zonePrice,#elevation,#deckHeight",
+    ))
       input.step = "any";
     assert.ok($("#eventForm").checkValidity());
     $("#publish").click();
@@ -247,6 +286,10 @@ export async function checkPanel(origin, manager, customer, arena) {
     $('[data-edit="5"]').click();
     await wait(() => $("#underlay").src.startsWith("blob:"));
     assert.equal(document.querySelectorAll("#marks polygon").length, 3);
+    assert.equal(
+      document.querySelectorAll("#marks [data-structure]").length,
+      2,
+    );
     assert.ok(!$("#preview3d").hidden);
     $("#dismiss").click();
   });
@@ -268,8 +311,21 @@ export async function checkPanel(origin, manager, customer, arena) {
       $("#locate").dispatchEvent(
         new window.Event("submit", { cancelable: true }),
       );
-      assert.equal($('[data-i="239"]').getAttribute("aria-label"), "L20");
-      assert.match($("#mapTip").textContent, /Superior/);
+      assert.match(
+        $('[data-i="239"]').getAttribute("aria-label"),
+        /L20.*Visão obstruída/,
+      );
+      assert.match($("#mapTip").textContent, /Superior.*Visão obstruída/);
+      assert.ok($('#plot [data-sight="2"]'));
+      $('[data-i="238"]').dispatchEvent(
+        new window.MouseEvent("click", { bubbles: true }),
+      );
+      assert.match($("aside").textContent, /Visão obstruída/);
+      $("#buy").click();
+      assert.match($(".pass-seat").textContent, /Visão obstruída/);
+      $("#confirm").click();
+      await wait(() => $(".proof"));
+      assert.match($(".proof").textContent, /L19.*Visão obstruída/);
     },
   );
   await screen("index", "/eventos", customer, async () => {

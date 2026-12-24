@@ -173,6 +173,60 @@
           <p id="planFileStatus" role="status"></p>
           <div id="traceTools" hidden>
             <div id="parts" aria-label="Área a marcar"></div>
+            <div class="structure-tools">
+              <button id="addWall" type="button" aria-pressed="false">
+                + Parede
+              </button>
+              <button id="addPillar" type="button" aria-pressed="false">
+                + Pilar
+              </button>
+              <select
+                id="structurePicker"
+                aria-label="Editar parede ou pilar"
+              ></select>
+              <button id="stopStructure" type="button" hidden>
+                Voltar aos setores
+              </button>
+            </div>
+            <div id="structureFields" hidden>
+              <label
+                ><span id="sizeLabel">Espessura (cm)</span
+                ><input
+                  type="number"
+                  min="1"
+                  max="1000"
+                  step="1"
+                  id="objectSize"
+              /></label>
+              <label
+                >Altura (m)<input
+                  type="number"
+                  min="0.01"
+                  max="100"
+                  step="0.01"
+                  id="objectHeight"
+              /></label>
+              <label
+                >Base acima do chão (m)<input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  id="objectBase"
+              /></label>
+              <button type="button" id="deleteStructure">Excluir</button>
+            </div>
+            <label id="deckField" hidden
+              >Piso do palco acima do chão (m)
+              <input
+                id="deckHeight"
+                type="number"
+                min="0"
+                max="30"
+                step="0.01"
+                disabled
+              />
+            </label>
             <p id="traceHint" role="status"></p>
             <div class="trace-scroll">
               <div id="sheet">
@@ -278,6 +332,43 @@
             <select id="viewFrom" aria-label="Posição da câmera"></select>
           </div>
           <p id="traceAlert" role="alert" hidden></p>
+          <section id="sightPanel" aria-label="Visibilidade do palco" hidden>
+            <div class="bar">
+              <b>Visibilidade do palco</b
+              ><span id="sightCount" role="status"></span>
+            </div>
+            <div class="sight-tools">
+              <select
+                id="sightSector"
+                aria-label="Filtrar alertas por setor"
+              ></select>
+              <select id="sightFilter" aria-label="Filtrar obstruções">
+                <option value="0">Todas as obstruções</option>
+                <option value="1">Parcial</option>
+                <option value="2">Total estimada</option>
+              </select>
+              <button type="button" id="prevRisk" aria-label="Alerta anterior">
+                ‹
+              </button>
+              <button type="button" id="nextRisk" aria-label="Próximo alerta">
+                ›
+              </button>
+            </div>
+            <div class="sight-tools">
+              <input
+                id="inspectCode"
+                placeholder="Ex. F11"
+                aria-label="Código da cadeira a verificar"
+                maxlength="9"
+                autocomplete="off"
+              />
+              <button id="inspectSeat" type="button">Ver da cadeira</button>
+              <span id="sightIndex"></span>
+            </div>
+            <p id="sightResult" role="status"></p>
+            <div id="sightList"></div>
+            <small id="sightMethod"></small>
+          </section>
           <div id="preview3d" hidden>
             <canvas
               id="model"

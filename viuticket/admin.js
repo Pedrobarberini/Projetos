@@ -31,7 +31,7 @@ import {
   rowLabel,
   validateLayout,
 } from "./functions/layout.js";
-import { makePlan, frame, floorSVG } from "./floor.js";
+import { makePlan, frame, floorSVG, orderSight } from "./floor.js";
 import { blueprint } from "./blueprint.js";
 import { modelPreview } from "./model-preview.js";
 import {
@@ -290,13 +290,20 @@ function drawReport() {
   $("#orders").innerHTML =
     list
       .map((o) => {
+        const warning = orderSight(o.event);
         const grouped = o.event.sectors
           .map((s, z) => {
             const ids = o.ids.filter((i) => zoneFor(o.event, i) === z);
             return ids.length
               ? html(s.name) +
                   " · " +
-                  ids.map((i) => seatName(o.event, i)).join(", ")
+                  ids
+                    .map((i) =>
+                      [seatName(o.event, i), warning(i)]
+                        .filter(Boolean)
+                        .join(" · "),
+                    )
+                    .join(", ")
               : "";
           })
           .filter(Boolean);
@@ -368,6 +375,7 @@ function preview() {
       if (model.drawing) {
         validateLayout(model);
         active = makePlan(model);
+        sheet.scale(active.pitch);
       }
       $("#planDrawing").innerHTML = floorSVG(
         active,

@@ -1,5 +1,6 @@
 import { rectangle, turnCorners, interpolate } from "./functions/drawing.js";
 import { html } from "./display.js";
+import { structureEditor } from "./structure-editor.js";
 
 const $ = (s) => document.querySelector(s);
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -38,6 +39,21 @@ export function blueprint({ refresh, request, compress }) {
     undo = [];
   const status = (text) => ($("#planFileStatus").textContent = text);
   let pan = false;
+  const structures = structureEditor({
+    getDrawing: () => drawing,
+    refresh,
+    translate,
+    selectTool: () => {
+      anchor = drag = null;
+      panMode(false);
+      tools();
+      paint();
+    },
+    remember: (action) => {
+      undo.push(action);
+      if (undo.length > 40) undo.shift();
+    },
+  });
   function panMode(value) {
     pan = value;
     canvas.classList.toggle("panning", value);
@@ -52,6 +68,8 @@ export function blueprint({ refresh, request, compress }) {
     else drawing.areas[part - 1].corners = points;
   };
   function reset() {
+    structures.reset();
+    structures.setScale(1);
     requestId++;
     busy = false;
     drawing = bytes = drag = anchor = null;
@@ -70,6 +88,7 @@ export function blueprint({ refresh, request, compress }) {
     reset();
     if (!event.drawing) return;
     drawing = structuredClone(event.drawing);
+    drawing.obstacles ??= [];
     const id = requestId;
     status("Carregando planta…");
     try {
@@ -111,8 +130,17 @@ export function blueprint({ refresh, request, compress }) {
           })) ?? null;
         drawing.stage = resize(drawing.stage);
         drawing.areas.forEach((a) => (a.corners = resize(a.corners)));
+        for (const o of drawing.obstacles) {
+          const [a, b] = resize([o, { x: o.endX ?? o.x, y: o.endY ?? o.y }]);
+          Object.assign(o, a);
+          if (o.kind === "wall") {
+            o.endX = b.x;
+            o.endY = b.y;
+          }
+        }
         Object.assign(drawing, { width, height });
-      } else drawing = { width, height, stage: null, areas: [] };
+      } else drawing = { width, height, stage: null, areas: [], obstacles: [] };
+      structures.reset();
       if (photo.src.startsWith("blob:")) URL.revokeObjectURL(photo.src);
       bytes = img.bytes;
       photo.src = "data:image/jpeg;base64," + bytes;
@@ -187,26 +215,28 @@ export function blueprint({ refresh, request, compress }) {
     $("#parts").innerHTML = names
       .map(
         (name, i) =>
-          `<button type="button" data-part="${i}" style="--hue:${hue(i)}" aria-pressed="${part === i}">${corners(i) ? "✓ " : ""}${html(name)}</button>`,
+          `<button type="button" data-part="${i}" style="--hue:${hue(i)}" aria-pressed="${!structures.active && part === i}">${corners(i) ? "✓ " : ""}${html(name)}</button>`,
       )
       .join("");
-    const area = drawing.areas[part - 1];
+    const area = !structures.active && drawing.areas[part - 1];
     $("#tier").hidden = !area;
     for (const key of ["elevation", "rise"]) {
       const input = $("#" + key);
       input.disabled = !area;
       if (document.activeElement !== input) input.value = area?.[key] ?? "";
     }
-    $("#changeFront").disabled = !corners();
-    $("#eraseMark").disabled = !corners() && !anchor;
-    $("#undoMark").disabled = !undo.length && !anchor;
+    $("#changeFront").disabled = structures.active || !corners();
+    $("#eraseMark").disabled = structures.active || (!corners() && !anchor);
+    $("#undoMark").disabled = !undo.length && !anchor && !structures.pending;
     $("#traceHint").textContent = anchor
       ? "Toque no canto oposto para fechar a área."
       : corners()
         ? names[part] + " · Ajuste os cantos ou escolha outra área."
         : names[part] + " · Arraste na planta ou toque em dois cantos opostos.";
+    structures.controls();
   }
   function choose(i) {
+    structures.reset();
     panMode(false);
     part = i;
     anchor = drag = null;
@@ -242,12 +272,22 @@ export function blueprint({ refresh, request, compress }) {
     refresh();
   };
   $("#undoMark").onclick = () => {
+    if (structures.pending) {
+      structures.cancel();
+      return;
+    }
     if (anchor) {
       choose(part);
       return;
     }
     const item = undo.pop();
     if (!item) return;
+    if (item.objects) {
+      structures.restore(item);
+      refresh();
+      return;
+    }
+    structures.reset();
     part = item.part;
     set(item.points);
     refresh();
@@ -276,7 +316,7 @@ export function blueprint({ refresh, request, compress }) {
           if (!points) return "";
           const [a, b] = points,
             center = interpolate(points, 0.5, 0.5);
-          const active = i === part;
+          const active = !structures.active && i === part;
           const stroke = active ? 3 : 2;
           const handles = active
             ? points
@@ -291,7 +331,8 @@ export function blueprint({ refresh, request, compress }) {
         .join("") +
       (anchor
         ? `<circle pointer-events="none" cx="${anchor.x}" cy="${anchor.y}" r="${grip}" fill="${hue(part)}" stroke="#0c1120" stroke-width="${unit * 2}"/>`
-        : "");
+        : "") +
+      structures.render(unit);
   }
   if (window.ResizeObserver) new window.ResizeObserver(paint).observe(canvas);
   function coords(e) {
@@ -320,7 +361,7 @@ export function blueprint({ refresh, request, compress }) {
     }));
   }
   canvas.onpointerdown = (e) => {
-    if (e.button !== 0 || drag || !drawing) return;
+    if (e.button !== 0 || drag || structures.dragging || !drawing) return;
     if (pan) {
       const box = $(".trace-scroll");
       drag = {
@@ -330,6 +371,10 @@ export function blueprint({ refresh, request, compress }) {
         y: e.clientY + box.scrollTop,
       };
       canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (!anchor && structures.begin(e, coords(e))) {
+      if (structures.dragging) canvas.setPointerCapture(e.pointerId);
       return;
     }
     const target = e.target.closest("[data-area]");
@@ -366,18 +411,32 @@ export function blueprint({ refresh, request, compress }) {
     else set(translate(before, dx, dy));
   }
   canvas.onpointermove = (e) => {
+    if (structures.dragging) {
+      structures.move(e, coords(e));
+      paint();
+      return;
+    }
     if (drag) {
       move(e);
       if (!drag.box) paint();
     }
   };
   canvas.onpointercancel = (e) => {
+    if (structures.dragging) {
+      structures.finish(e, true);
+      return;
+    }
     if (drag?.id !== e.pointerId) return;
     if (!drag.box) set(drag.before);
     drag = null;
     paint();
   };
   canvas.onpointerup = (e) => {
+    if (structures.dragging) {
+      structures.move(e, coords(e));
+      structures.finish(e);
+      return;
+    }
     if (drag?.id !== e.pointerId) return;
     move(e);
     if (drag.box) {
@@ -401,6 +460,11 @@ export function blueprint({ refresh, request, compress }) {
     refresh();
   };
   canvas.onkeydown = (e) => {
+    if (e.key === "Escape" && structures.active) {
+      e.preventDefault();
+      structures.cancel();
+      return;
+    }
     if (e.key === "Escape" && anchor) {
       e.preventDefault();
       choose(part);
@@ -412,7 +476,13 @@ export function blueprint({ refresh, request, compress }) {
       ArrowUp: [0, -1],
       ArrowDown: [0, 1],
     }[e.key];
-    if (!step || !corners()) return;
+    if (!step) return;
+    if (structures.active) {
+      e.preventDefault();
+      structures.nudge(step);
+      return;
+    }
+    if (!corners()) return;
     e.preventDefault();
     remember();
     const n = e.shiftKey ? 10 : 1;
@@ -423,6 +493,10 @@ export function blueprint({ refresh, request, compress }) {
     open,
     reset,
     sync,
+    scale(pitch) {
+      structures.setScale(pitch);
+      paint();
+    },
     reorder,
     get drawing() {
       return drawing;
@@ -431,7 +505,7 @@ export function blueprint({ refresh, request, compress }) {
       return bytes;
     },
     get busy() {
-      return busy || !!drag;
+      return busy || !!drag || structures.dragging || structures.pending;
     },
   };
 }

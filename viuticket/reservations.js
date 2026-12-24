@@ -3,6 +3,7 @@ import { seatName } from "./functions/layout.js";
 import { initial, ticketCents, zoneFor } from "./functions/program.js";
 import { money, html, schedule, program, defaultCover } from "./display.js";
 import { serverNow } from "./client.js";
+import { orderSight } from "./floor.js";
 const eventOf = (o) => o.event ?? initial[o.show];
 const seatNames = (o) => o.ids.map((i) => seatName(eventOf(o), i)).join(", ");
 
@@ -39,6 +40,7 @@ function totalLine(o) {
 }
 
 export function review(o, cart) {
+  const warning = orderSight(eventOf(o));
   return `<div class="pass">${eventHeading(o)}
     ${o.ids
       .map((i) => {
@@ -46,8 +48,9 @@ export function review(o, cart) {
         const event = eventOf(o);
         const zone = zoneFor(event, i);
         const rate = cart.get(i);
+        const note = warning(i);
         return `<div class="row pass-seat"><div><b>${html(event.sectors[zone].name)} · ${id}</b>
-        <small>${rate === 1 ? "Inteira" : "Meia-entrada"}</small></div>
+        <small>${rate === 1 ? "Inteira" : "Meia-entrada"}</small>${note ? `<small class="sight-note">⚠ ${note} · estimativa</small>` : ""}</div>
         <b>${money(ticketCents(event, i, rate) / 100)}</b></div>`;
       })
       .join("")}
@@ -73,6 +76,15 @@ export function proof(o) {
     ? new Date(o.createdAt).toLocaleString("pt-BR")
     : "";
   const event = eventOf(o);
+  const warning = orderSight(event);
+  const notices = o.ids
+    .map((i) => {
+      const note = warning(i);
+      return note
+        ? `<small class="sight-note">${seatName(event, i)} · ${note} · estimativa</small>`
+        : "";
+    })
+    .join("");
   const lines = event.sectors.map(({ name }, zone) => {
     const ids = o.ids.filter((i) => zoneFor(event, i) === zone);
     return ids.length
@@ -80,7 +92,7 @@ export function proof(o) {
       : "";
   });
   return `<div class="pass proof">${eventHeading(o)}${status(o)}
-    ${lines.join("")}${totalLine(o)}
+    ${lines.join("")}${notices}${totalLine(o)}
     <div class="pass-stub"><b>ViuTicket · ${code || "Demonstração"}</b><small>${date}</small>
     <small>Simulação sem cobrança. Não vale para entrada.</small></div></div>`;
 }

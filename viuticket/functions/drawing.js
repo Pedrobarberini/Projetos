@@ -41,6 +41,42 @@ function separated(a, b) {
     );
   });
 }
+export const maxObstacles = 64;
+function validateObstacles({ obstacles = [], width, height }) {
+  if (!Array.isArray(obstacles) || obstacles.length > maxObstacles)
+    throw Error("Use até " + maxObstacles + " paredes e pilares por evento.");
+  const within = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
+  const point = (x, y) => within(x, 0, width) && within(y, 0, height);
+  return obstacles.map((o, i) => {
+    const { kind, x, y, endX, endY, size, base, height: vertical } = o ?? {};
+    const wall = kind === "wall";
+    if (
+      (!wall && kind !== "pillar") ||
+      !point(x, y) ||
+      (wall && (!point(endX, endY) || Math.hypot(x - endX, y - endY) < 1))
+    )
+      throw Error("Confira a posição do obstáculo " + (i + 1) + " na planta.");
+    if (
+      !within(size, 1, 1000) ||
+      !within(base, 0, 100) ||
+      !within(vertical, 0.01, 100)
+    )
+      throw Error(
+        "Confira as medidas do obstáculo " +
+          (i + 1) +
+          ". Use de 1 a 1.000 cm de largura, base de 0 a 100 m e altura de 0,01 a 100 m.",
+      );
+    return {
+      kind,
+      x,
+      y,
+      ...(wall ? { endX, endY } : {}),
+      size,
+      base,
+      height: vertical,
+    };
+  });
+}
 export function validateDrawing(input, count) {
   if (input == null) return null;
   const { width, height, areas } = input;
@@ -101,10 +137,16 @@ export function validateDrawing(input, count) {
           names[j] + " e " + names[i] + " se sobrepõem. Ajuste os contornos.",
         );
     }
+  const obstacles = validateObstacles(input);
+  const deck = input.deck === undefined ? 1 : input.deck;
+  if (!Number.isFinite(deck) || deck < 0 || deck > 30)
+    throw Error("A altura do piso do palco deve estar entre 0 e 30 m.");
   return {
     width,
     height,
     stage: shapes[0],
+    obstacles,
+    ...(obstacles.length ? { deck } : {}),
     areas: areas.map((a, i) => {
       const { elevation = 0, rise = 18 } = a;
       if (

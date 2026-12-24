@@ -34,6 +34,7 @@ import {
   Search,
 } from "lucide";
 import { makePlan, makeSeats, frame, floorSVG, middleSeat } from "./floor.js";
+import { visibility, warnings } from "./sight.js";
 import { seatIndex, rowLabel } from "./functions/layout.js";
 import { createArenaView } from "./arena-view.js";
 import { clamp } from "./venue.js";
@@ -164,6 +165,13 @@ function cleanCart() {
     focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
 }
 cleanCart();
+function sightNote(i, markup = false) {
+  const text = warnings[visibility(plan, seats[i])];
+  if (!text) return "";
+  return markup
+    ? `<small class="sight-note" role="status">⚠ ${text} · estimativa</small>`
+    : " · " + text;
+}
 function render() {
   if ($("#booking").hidden) return;
   let remaining = seats.length;
@@ -214,6 +222,11 @@ function render() {
     )
     .join("");
   if (cart.size && !cart.has(focus)) focus = [...cart.keys()][0];
+  if (plan.obstacles?.length)
+    $("footer").insertAdjacentHTML(
+      "beforeend",
+      '<span><b class="view-ring partial"></b>Visão parcial</span><span><b class="view-ring"></b>Visão obstruída</span>',
+    );
   $("#scene canvas").setAttribute(
     "aria-label",
     overview
@@ -232,7 +245,7 @@ function render() {
     ? seats.length > 1000
       ? "Toque para aproximar no mapa 2D ou arraste para girar."
       : "Toque para selecionar ou arraste para girar."
-    : "Vista estimada. Arraste para olhar ao redor.";
+    : "Vista estimada" + sightNote(focus) + ". Arraste para olhar ao redor.";
   for (let dir of [-1, 1])
     $(dir < 0 ? "#prev" : "#next").onclick = () => {
       if (cart.size) {
@@ -253,7 +266,7 @@ function render() {
     ([...cart.keys()]
       .map(
         (i) =>
-          `<div class="item"><div class="row"><span><b class="dot" style="background:${colors[seats[i].zone]}"></b><strong>${labels[seats[i].zone]} · ${seats[i].id}</strong></span><button aria-label="Remover ${seats[i].id}" data-remove="${i}">${icon("trash-2")}</button></div><div class="row"><select aria-label="Tipo ${seats[i].id}" data-price="${i}"><option value="1">Inteira</option><option value=".5" ${cart.get(i) == 0.5 ? "selected" : ""}>Meia-entrada</option></select><strong>${money(cost(i))}</strong></div></div>`,
+          `<div class="item"><div class="row"><span><b class="dot" style="background:${colors[seats[i].zone]}"></b><strong>${labels[seats[i].zone]} · ${seats[i].id}</strong></span><button aria-label="Remover ${seats[i].id}" data-remove="${i}">${icon("trash-2")}</button></div>${sightNote(i, true)}<div class="row"><select aria-label="Tipo ${seats[i].id}" data-price="${i}"><option value="1">Inteira</option><option value=".5" ${cart.get(i) == 0.5 ? "selected" : ""}>Meia-entrada</option></select><strong>${money(cost(i))}</strong></div></div>`,
       )
       .join("") || "<p>Selecione uma cadeira no mapa para começar.</p>") +
     `<div class="row total" aria-live="polite"><b>Total simulado</b><strong>${money(total())}</strong></div>` +
@@ -280,6 +293,7 @@ function toggle(i) {
   if (cart.has(i)) cart.delete(i);
   else {
     cart.set(i, 1);
+    if (plan.obstacles?.length) target = i;
     focus = i;
   }
   if (!view || !overview) angle = tilt = 0;
@@ -347,7 +361,9 @@ function drawMap() {
       " · " +
       currentEvent.sectors[current.zone].name +
       " · " +
-      (unavailable(target) ? "Indisponível" : money(prices[current.zone]))
+      (unavailable(target)
+        ? "Indisponível"
+        : money(prices[current.zone]) + sightNote(target))
     : viewport.w > 48
       ? "Toque em uma área ou escolha um setor para ver as cadeiras."
       : scale > 1
@@ -563,7 +579,7 @@ $("#suggest").onclick = () => {
       unavailable,
     );
     $("#suggestion").textContent = ids.length
-      ? ids.map((i) => seats[i].id).join(", ") +
+      ? ids.map((i) => seats[i].id + sightNote(i)).join(", ") +
         " · " +
         money(prices[zone] * ids.length) +
         " em inteiras"
