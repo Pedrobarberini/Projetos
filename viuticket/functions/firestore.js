@@ -152,12 +152,12 @@ async function save(input) {
   const images = {};
   try {
     details = validateEvent(input);
-    for (const kind of ["cover", "banner"]) {
+    for (const kind of ["cover", "banner", "plan"]) {
       const bytes = input.images?.[kind];
       if (bytes === undefined) continue;
       if (
         typeof bytes !== "string" ||
-        bytes.length > 420000 ||
+        bytes.length > (kind === "plan" ? 900000 : 420000) ||
         !bytes.startsWith("/9j/")
       )
         throw new Error("Imagem JPEG inválida ou muito grande.");
@@ -183,6 +183,22 @@ async function save(input) {
       return json(
         { message: "O evento foi alterado em outra aba. Reabra o cadastro." },
         409,
+      );
+    if (old?.drawing && !Object.hasOwn(input, "drawing"))
+      return json(
+        {
+          message:
+            "Atualize o painel antes de alterar um evento com planta baixa.",
+        },
+        409,
+      );
+    if (
+      (details.drawing && !images.plan && !old?.drawing) ||
+      (!details.drawing && images.plan)
+    )
+      return json(
+        { message: "Envie a planta baixa e marque o palco e os setores." },
+        400,
       );
     const resized = old && !sameLayout(old, details);
     if (resized) {
@@ -227,6 +243,7 @@ async function save(input) {
     if (event.published && !event.cover && !initial[id])
       return json({ message: "Adicione uma capa para publicar." }, 400);
     list[id] = event;
+    if (old?.drawing && !details.drawing) tx.delete(art(id, "plan"));
     for (const [kind, jpeg] of Object.entries(images))
       tx.set(art(id, kind), { jpeg });
     tx.set(program, { events: list });
@@ -242,6 +259,7 @@ export async function runFirestore(operation, data) {
     case "save":
       return save(data);
     case "art": {
+      if (data.kind === "plan" && !data.admin) return json({}, 404);
       const [listing, image] = await db.getAll(
         program,
         art(data.id, data.kind),

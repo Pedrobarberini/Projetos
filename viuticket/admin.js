@@ -32,6 +32,8 @@ import {
   validateLayout,
 } from "./functions/layout.js";
 import { makePlan, frame, floorSVG } from "./floor.js";
+import { blueprint } from "./blueprint.js";
+import { modelPreview } from "./model-preview.js";
 import {
   html,
   money,
@@ -316,6 +318,8 @@ let editing,
   processing = 0,
   urls = [];
 const feedback = (text) => ($("#feedback").textContent = text);
+const sheet = blueprint({ refresh: preview, request, compress: encodeImage });
+const modelView = modelPreview();
 function readZones() {
   return [...document.querySelectorAll(".zone")].map((el) => ({
     name: el.querySelector(".zoneName").value,
@@ -327,14 +331,17 @@ function readZones() {
 }
 function readPlan() {
   return {
-    stage: $("#stagePosition").value,
-    offset: Number($("#stageOffset").value),
+    stage: sheet.drawing ? "top" : $("#stagePosition").value,
+    offset: sheet.drawing ? 0 : Number($("#stageOffset").value),
+    drawing: sheet.drawing,
     sectors: readZones(),
   };
 }
 function preview() {
   const model = readPlan(),
-    arena = model.stage === "center";
+    arena = !model.drawing && model.stage === "center";
+  sheet.sync(model.sectors);
+  $("#traceAlert").hidden = true;
   $("#offsetField").hidden = arena;
   $("#arenaNote").hidden = !arena;
   const direction = {
@@ -350,13 +357,30 @@ function preview() {
   const nodes = [...document.querySelectorAll(".zone")];
   nodes.forEach((el) => (el.querySelector(".zoneSide").hidden = !arena));
   try {
-    validateLayout(model);
-    const plan = makePlan(model),
-      fmt = (n) => n.toLocaleString("pt-BR");
+    validateLayout({ ...model, drawing: null });
+    const fmt = (n) => n.toLocaleString("pt-BR");
+    const plan = makePlan({ ...model, drawing: null });
     const colors = plan.blocks.map((b) => "var(--z" + b.zone + ")");
     $("#capacity").textContent =
       fmt(plan.count) + (plan.count === 1 ? " lugar" : " lugares");
-    $("#planDrawing").innerHTML = floorSVG(plan, frame(plan, 2.15), colors);
+    let active = plan;
+    try {
+      if (model.drawing) {
+        validateLayout(model);
+        active = makePlan(model);
+      }
+      $("#planDrawing").innerHTML = floorSVG(
+        active,
+        frame(active, 2.15),
+        colors,
+      );
+      modelView.update(model.drawing ? active : null, model.sectors);
+    } catch (err) {
+      modelView.update(null);
+      $("#planDrawing").hidden = true;
+      $("#traceAlert").textContent = err.message;
+      $("#traceAlert").hidden = false;
+    }
     $("#planLegend").innerHTML = plan.blocks
       .map((b) => {
         const s = model.sectors[b.zone];
@@ -376,6 +400,7 @@ function preview() {
       })
       .join("");
   } catch (err) {
+    modelView.update(null);
     $("#capacity").textContent = "Confira as quantidades";
     $("#planDrawing").textContent = err.message;
     $("#planLegend").textContent = "";
@@ -415,9 +440,12 @@ $("#zones").onclick = (e) => {
     button.closest(".zone"),
   );
   zones = readZones();
-  if (button.hasAttribute("data-remove-zone")) zones.splice(i, 1);
-  else {
+  if (button.hasAttribute("data-remove-zone")) {
+    sheet.reorder(i);
+    zones.splice(i, 1);
+  } else {
     const j = i + Number(button.dataset.step);
+    sheet.reorder(i, j);
     [zones[i], zones[j]] = [zones[j], zones[i]];
   }
   drawZones();
@@ -438,20 +466,34 @@ async function compress(file) {
     throw Error("Escolha um JPG, PNG ou WebP de até 12 MB.");
   const bitmap = await createImageBitmap(file);
   try {
-    const canvas = document.createElement("canvas"),
-      ctx = canvas.getContext("2d");
-    for (const width of [1600, 1280, 960, 720]) {
-      const scale = Math.min(1, width / Math.max(bitmap.width, bitmap.height));
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const bytes = canvas.toDataURL("image/jpeg", 0.83).split(",")[1];
-      if (bytes && bytes.length <= 420000) return bytes;
-    }
-    throw Error("A imagem é muito grande. Tente um arquivo menor.");
+    return encodeImage(bitmap);
   } finally {
     bitmap.close();
   }
+}
+function encodeImage(bitmap, isPlan = false) {
+  const canvas = document.createElement("canvas"),
+    ctx = canvas.getContext("2d");
+  for (const width of isPlan
+    ? [2200, 1900, 1600, 1280, 960]
+    : [1600, 1280, 960, 720]) {
+    const scale = Math.min(1, width / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    if (isPlan) {
+      if (Math.min(canvas.width, canvas.height) < 32)
+        throw Error("Imagem muito pequena ou estreita.");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const bytes = canvas.toDataURL("image/jpeg", 0.83).split(",")[1];
+    if (bytes && bytes.length <= (isPlan ? 900000 : 420000))
+      return isPlan
+        ? { bytes, width: canvas.width, height: canvas.height }
+        : bytes;
+  }
+  throw Error("A imagem é muito grande. Tente um arquivo menor.");
 }
 function picture(event, kind) {
   const input = $("#" + kind),
@@ -507,6 +549,8 @@ function openEditor(e) {
   for (const key of ["title", "start", "genre", "venue", "city", "about"])
     form.elements.namedItem(key).value = e?.[key] ?? "";
   const source = e ?? initial[0];
+  modelView.reset();
+  sheet.open(source);
   $("#stagePosition").value = source.stage ?? "top";
   $("#stageOffset").value = String(source.offset ?? 0);
   zones = sections(source).map(({ zone, rows, columns, side }) => ({
@@ -534,6 +578,8 @@ editor.oncancel = (e) => {
   if (saving) e.preventDefault();
 };
 editor.onclose = () => {
+  sheet.reset();
+  modelView.reset();
   urls.forEach((url) => URL.revokeObjectURL(url));
   urls = [];
   $("#art").replaceChildren();
@@ -541,6 +587,8 @@ editor.onclose = () => {
 form.onsubmit = async (e) => {
   e.preventDefault();
   if (saving || processing || !user) return;
+  if (sheet.busy)
+    return feedback("Aguarde a leitura da planta e conclua a marcação.");
   const publish = e.submitter === $("#publish");
   const owner = user;
   try {
@@ -573,7 +621,7 @@ form.onsubmit = async (e) => {
       ...data,
       id: editing.id,
       revision: editing.revision,
-      images,
+      images: sheet.bytes ? { ...images, plan: sheet.bytes } : images,
     });
     if (owner !== user) return;
     events = events.filter((event) => event.id !== saved.id).concat(saved);

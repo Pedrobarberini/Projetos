@@ -3,8 +3,8 @@ import { builder, stage, chair } from "./auditorium.js";
 import { clamp, projection, screenPoint } from "./venue.js";
 import { createRenderer, software } from "./raster.js";
 import { point } from "./floor.js";
+import { interpolate } from "./functions/drawing.js";
 
-const rise = 0.18;
 const lightScale = (p) =>
   Math.max(1, Math.min(18, Math.max(p.stageW, p.stageH) / 9));
 function platform(mesh, p) {
@@ -14,6 +14,17 @@ function platform(mesh, p) {
       data = mesh.data;
     stage(mesh);
     for (let i = 0; i < data.length; i += 6) {
+      if (p.stageCorners) {
+        const { x, y } = interpolate(
+          p.stageCorners,
+          0.5 - data[i] / 12.2,
+          0.5 - (data[i + 2] + 2.97) / 3.36,
+        );
+        data[i] = x;
+        data[i + 1] *= lightScale(p);
+        data[i + 2] = y;
+        continue;
+      }
       const x = (data[i] * Math.max(p.stageW, p.stageH)) / 6.1;
       const z = ((data[i + 2] + 2.97) * Math.min(p.stageW, p.stageH)) / 1.68;
       data[i] = x * v + z * u;
@@ -62,9 +73,13 @@ function platform(mesh, p) {
   }
   mesh.box(0, 1.56 * h, 0, 0.1 * h, 1.74 * h, 0.1 * h, [40, 36, 62]);
 }
-const position = (s) => ({ x: s.mx, y: s.y * rise + 0.66, z: s.my });
+const position = (s) => ({ x: s.mx, y: s.y + 0.66, z: s.my });
 export function arenaCamera(p, seat, aspect, overview, turn = 0, tilt = 0) {
-  const size = Math.max(p.width, p.height, 10);
+  const height = Math.max(
+    ...p.blocks.map((b) => b.elevation + b.rows * b.rise + 1),
+    5 * lightScale(p),
+  );
+  const size = Math.max(p.width, p.height, height, 10);
   let cam;
   if (overview) {
     const elevation = clamp(1.17 + tilt, 0.72, 1.56);
@@ -72,10 +87,6 @@ export function arenaCamera(p, seat, aspect, overview, turn = 0, tilt = 0) {
       cz = Math.cos(turn);
     const w = Math.abs(cz) * p.width + Math.abs(cx) * p.height;
     const h = Math.abs(cx) * p.width + Math.abs(cz) * p.height;
-    const height = Math.max(
-      ...p.blocks.map((b) => (b.level + b.rows) * rise + 1),
-      5 * lightScale(p),
-    );
     const extent =
       0.53 *
       Math.max(
@@ -102,7 +113,7 @@ export function arenaCamera(p, seat, aspect, overview, turn = 0, tilt = 0) {
     cam.lookAt(center);
   } else {
     cam = new PerspectiveCamera(61, aspect, 0.08, size * 4);
-    cam.position.set(seat.mx, seat.y * rise + 1.23, seat.my);
+    cam.position.set(seat.mx, seat.y + 1.23, seat.my);
     cam.rotation.order = "YXZ";
     cam.lookAt(0, 2.1 * lightScale(p), 0);
     cam.rotation.y += turn;
@@ -124,11 +135,25 @@ export function arenaMesh(p, seats, palette, unavailable, cart, focus) {
       const a = point(b, r, b.half * ((i * 2) / segments - 1));
       return [
         a.x,
-        (b.level + r) * rise - 0.02,
+        b.elevation + r * b.rise - 0.02,
         a.y,
         ...palette[b.zone].map((v) => (v * brightness) / 255),
       ];
     };
+    if (b.corners) {
+      const top = [
+        vertex(-0.48, 0, 0.38),
+        vertex(-0.48, 1, 0.38),
+        vertex(b.rows - 0.52, 1, 0.38),
+        vertex(b.rows - 0.52, 0, 0.38),
+      ];
+      const ground = (v) => [v[0], -0.2, v[2], 0.045, 0.054, 0.1];
+      for (let i = 0; i < 4; i++) {
+        const a = top[i],
+          c = top[(i + 1) % 4];
+        mesh.quad(a, c, ground(c), ground(a));
+      }
+    }
     for (let n = 0; n < bands; n++) {
       const r = (n * b.rows) / bands - 0.48,
         end = ((n + 1) * b.rows) / bands - 0.48;
@@ -159,7 +184,7 @@ export function arenaMesh(p, seats, palette, unavailable, cart, focus) {
             : s.zone
       ];
     const yaw = Math.atan2(s.mx, s.my),
-      y = s.y * rise;
+      y = s.y;
     if (dist < 17) chair(mesh, { x: s.mx, y, z: s.my, yaw }, color);
     else {
       const size =

@@ -348,7 +348,44 @@ try {
   const resize = structuredClone(arena);
   resize.sectors[0].rows--;
   assert.equal((await save(resize)).status, 409);
+  const planDraft = await save({
+    ...draft,
+    title: "Teatro com planta",
+    images: { cover: jpeg.toString("base64") },
+  });
+  assert.equal(planDraft.status, 201);
+  assert.equal((await planDraft.json()).id, 5);
   await checkPanel(origin, manager, pc, arena);
+  const custom = (await (await api("catalog")).json()).find((e) => e.id === 5);
+  assert.equal(custom.drawing.areas[1].corners[0].x, 80);
+  assert.equal(custom.drawing.areas[1].elevation, 2);
+  assert.ok(!JSON.stringify(custom).includes("/9j/"));
+  assert.equal((await api("art/5/plan")).status, 404);
+  assert.equal((await api("admin/art/5/plan", pc)).status, 403);
+  const image = await api("admin/art/5/plan", manager);
+  assert.equal(image.status, 200);
+  assert.match(image.headers.get("cache-control"), /no-store/);
+  const duplicate = structuredClone(custom);
+  duplicate.drawing.areas[0].corners = duplicate.drawing.stage;
+  assert.equal((await save(duplicate)).status, 400);
+  const sold = await bookShow({
+    ...payload(239),
+    show: 5,
+    revision: custom.revision,
+  });
+  assert.equal(sold.status, 201);
+  assert.deepEqual((await sold.json()).event.drawing, custom.drawing);
+  const moved = structuredClone(custom);
+  moved.drawing.stage[0].x -= 5;
+  assert.equal((await save(moved)).status, 409);
+  assert.equal((await save({ ...custom, drawing: null })).status, 409);
+  assert.equal(
+    (await save({ ...custom, title: "Teatro atualizado" })).status,
+    200,
+  );
+  console.log(
+    "Planta privada, marcações, reabertura, 3D, reservas e proteção de alterações verificados.",
+  );
   assert.deepEqual(
     await occupied(),
     [2047, 2048, 80123, 120123, 123456, 159999],

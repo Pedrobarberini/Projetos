@@ -408,10 +408,9 @@ form p {
 }
 .zone {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(95px, 1fr) minmax(
-      85px,
-      1fr
-    ) minmax(138px, 1.25fr);
+  grid-template-columns:
+    minmax(0, 2fr) minmax(95px, 1fr) minmax(85px, 1fr)
+    minmax(138px, 1.25fr);
   gap: 10px 12px;
   padding: 12px 0 12px 14px;
   margin: 18px 0;
@@ -439,6 +438,168 @@ form p {
 .stage-fields {
   align-items: center;
   margin-bottom: 12px;
+}
+.tracing {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  margin: 14px 0;
+}
+.tracing .bar {
+  flex-wrap: wrap;
+}
+.tracing p {
+  color: var(--muted);
+  margin: 4px 0;
+  line-height: 1.5;
+}
+.tracing button,
+#previewSwitch button {
+  font-size: 13px;
+  padding: 8px 11px;
+  background: var(--card);
+}
+.tracing #uploadPlan {
+  background: var(--gold);
+  color: var(--base);
+}
+.trace-actions,
+#parts,
+#previewSwitch {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+#parts button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border-left: 4px solid var(--hue);
+}
+#parts [aria-pressed="true"],
+#previewSwitch [aria-pressed="true"] {
+  background: var(--hue, var(--gold));
+  color: var(--base);
+}
+#traceHint,
+#planFileStatus,
+#traceAlert {
+  color: var(--gold);
+}
+#traceHint {
+  margin: 10px 0;
+}
+.trace-scroll {
+  overflow: auto;
+  max-height: min(62vh, 680px);
+  background: #0c1120;
+  border-radius: 10px;
+  overscroll-behavior: contain;
+}
+#sheet {
+  position: relative;
+  margin: auto;
+  user-select: none;
+}
+#sheet img,
+#marks {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  display: block;
+}
+#marks {
+  touch-action: none;
+  cursor: crosshair;
+  overflow: visible;
+}
+#marks polygon {
+  cursor: move;
+}
+#marks circle {
+  cursor: grab;
+}
+#marks.panning,
+#marks.panning * {
+  cursor: grab;
+}
+#marks.panning:active {
+  cursor: grabbing;
+}
+#panSheet[aria-pressed="true"] {
+  background: var(--gold);
+  color: var(--base);
+}
+.trace-actions label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin: 0 6px;
+}
+.trace-actions input {
+  width: 90px;
+  padding: 0;
+  accent-color: var(--gold);
+}
+#removePlan {
+  margin-left: auto;
+  color: #ffb8b3;
+}
+#tier {
+  margin: 12px 0 0;
+}
+#viewFrom {
+  flex: 1;
+  min-width: min(100%, 180px);
+  height: 40px;
+  font-size: 13px;
+  background: var(--panel);
+}
+#model {
+  width: 100%;
+  display: block;
+  border-radius: 10px;
+  aspect-ratio: 1.85;
+  cursor: grab;
+  touch-action: none;
+  background: #080a16;
+}
+#model:active {
+  cursor: grabbing;
+}
+#preview3d p {
+  color: var(--muted);
+  text-align: center;
+  margin: 10px auto;
+}
+#traceAlert {
+  text-align: center;
+  margin: 14px 0;
+}
+#traceAlert:empty {
+  display: none;
+}
+#editor .savebar {
+  z-index: 2;
+}
+@media (max-width: 540px) {
+  .tracing {
+    padding: 10px;
+  }
+  .tracing .bar button {
+    width: 100%;
+  }
+  #parts button,
+  .trace-actions button {
+    font-size: 12px;
+    padding: 7px;
+  }
+  #model {
+    aspect-ratio: 1.25;
+  }
 }
 #stageOffset {
   accent-color: var(--gold);

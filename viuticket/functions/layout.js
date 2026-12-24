@@ -1,3 +1,4 @@
+import { validateDrawing } from "./drawing.js";
 // A ordem dos setores e das fileiras define os índices do inventário.
 // As versões anteriores guardavam só a última fileira e tinham 20 colunas.
 export const maxCapacity = 250000;
@@ -60,6 +61,7 @@ export function seatIndex(event, label) {
 }
 export function sameLayout(a, b) {
   const shape = (e) => [
+    validateDrawing(e.drawing, e.sectors.length),
     e.stage ?? "top",
     e.offset ?? 0,
     sections(e).map((s) => [
@@ -104,5 +106,11 @@ export function validateLayout(input) {
   });
   if (total > maxCapacity)
     throw Error("A capacidade total deve ser de até 250.000 lugares.");
-  return { stage, offset: stage === "center" ? 0 : offset, sizes };
+  const drawing = validateDrawing(input.drawing, sectors.length);
+  return {
+    stage: drawing ? "top" : stage,
+    offset: drawing || stage === "center" ? 0 : offset,
+    sizes,
+    drawing,
+  };
 }

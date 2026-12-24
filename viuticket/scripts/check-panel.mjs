@@ -1,5 +1,6 @@
 import { seatName } from "../functions/layout.js";
 import { Window } from "happy-dom";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 import { setTimeout as pause } from "node:timers/promises";
@@ -17,7 +18,15 @@ export async function checkPanel(origin, manager, customer, arena) {
     }
     throw Error(
       "Estado esperado não atingido. " +
-        ["#gateText", "#feedback", "#message", "#statusText", "#notice"]
+        [
+          "#gateText",
+          "#feedback",
+          "#message",
+          "#statusText",
+          "#notice",
+          "#planFileStatus",
+          "#traceAlert",
+        ]
           .map((s) => $(s)?.textContent)
           .join(" "),
     );
@@ -49,6 +58,28 @@ export async function checkPanel(origin, manager, customer, arena) {
       install("fetch", (url, opts) =>
         originalFetch(new URL(url, origin), opts),
       );
+      if (file === "admin") {
+        install("createImageBitmap", async (file) =>
+          loadImage(Buffer.from(await file.arrayBuffer())),
+        );
+        const canvases = new WeakMap();
+        win.HTMLCanvasElement.prototype.getContext = function (type) {
+          if (type !== "2d") return null;
+          let image = canvases.get(this);
+          if (
+            !image ||
+            image.width !== this.width ||
+            image.height !== this.height
+          ) {
+            image = createCanvas(this.width, this.height);
+            canvases.set(this, image);
+          }
+          return image.getContext("2d");
+        };
+        win.HTMLCanvasElement.prototype.toDataURL = function (...args) {
+          return canvases.get(this).toDataURL(...args);
+        };
+      }
       document.write(
         (await readFile(file + ".html", "utf8")).split(
           '<script type="module"',
@@ -62,6 +93,7 @@ export async function checkPanel(origin, manager, customer, arena) {
       const bundle = await build({
         stdin: { contents: code, resolveDir: process.cwd() },
         bundle: true,
+        external: ["pdfjs-dist/*"],
         write: false,
         format: "esm",
         loader: { ".svg": "dataurl", ".jpg": "dataurl" },
@@ -145,7 +177,101 @@ export async function checkPanel(origin, manager, customer, arena) {
     $("#publish").click();
     await wait(() => !$("#editor").open);
     assert.match($("#events").textContent, /Show de teste/);
+    await pause(30);
+    $('[data-edit="5"]').click();
+    $("#stageOffset").value = "25";
+    $("#stagePosition").value = "center";
+    const input = $("#planFile");
+    const sample = createCanvas(800, 600);
+    const ctx = sample.getContext("2d");
+    ctx.strokeRect(200, 20, 400, 80);
+    ctx.strokeRect(90, 120, 610, 200);
+    ctx.strokeRect(40, 350, 720, 220);
+    const file = new window.File([sample.toBuffer("image/png")], "mapa.png", {
+      type: "image/png",
+    });
+    Object.defineProperty(input, "files", { value: [file] });
+    await input.onchange();
+    assert.equal($("#planFileStatus").textContent, "");
+    assert.ok(!$("#traceTools").hidden);
+    $("#sheetZoom").value = "175";
+    $("#sheetZoom").dispatchEvent(new window.Event("input"));
+    $("#panSheet").click();
+    assert.ok($("#marks").classList.contains("panning"));
+    $("#panSheet").click();
+    const svg = $("#marks");
+    svg.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: 800,
+      height: 600,
+    });
+    svg.setPointerCapture = () => {};
+    function mark(x, y, x2, y2, target = svg) {
+      const e = { pointerId: 1, clientX: x, clientY: y, button: 0, target };
+      svg.onpointerdown(e);
+      svg.onpointerup({ ...e, clientX: x2, clientY: y2 });
+    }
+    mark(200, 20, 600, 100);
+    $('[data-part="0"]').click();
+    $("#changeFront").click();
+    $("#undoMark").click();
+    $('[data-part="1"]').click();
+    mark(90, 120, 90, 120);
+    mark(700, 320, 700, 320);
+    assert.ok(!$("#traceAlert").hidden);
+    mark(40, 350, 760, 570);
+    assert.ok(!$("#preview3d").hidden);
+    $("#undoMark").click();
+    assert.ok(!$("#traceAlert").hidden);
+    mark(40, 350, 760, 570);
+    mark(40, 350, 80, 360, $('[data-corner="0"]'));
+    $("#elevation").value = "2";
+    $("#elevation").dispatchEvent(new window.Event("input"));
+    $("#see2d").click();
+    assert.ok(!$("#planDrawing").hidden && $("#planDrawing polygon"));
+    Object.defineProperties($("#model"), {
+      clientWidth: { value: 240 },
+      clientHeight: { value: 140 },
+    });
+    $("#see3d").click();
+    assert.ok(!$("#preview3d").hidden);
+    await wait(() => $("#model").width === 240);
+    assert.ok($("#model").toDataURL().length > 1000);
+    for (const input of document.querySelectorAll(".zonePrice,#elevation"))
+      input.step = "any";
+    assert.ok($("#eventForm").checkValidity());
+    $("#publish").click();
+    await wait(() => !$("#editor").open);
+    await pause(30);
+    $('[data-edit="5"]').click();
+    await wait(() => $("#underlay").src.startsWith("blob:"));
+    assert.equal(document.querySelectorAll("#marks polygon").length, 3);
+    assert.ok(!$("#preview3d").hidden);
+    $("#dismiss").click();
   });
+  await screen(
+    "index",
+    "/evento/teatro-com-planta-5/lugares",
+    customer,
+    async () => {
+      await wait(
+        () =>
+          !$("#orders").disabled &&
+          !$("#booking").hidden &&
+          $("#status").hidden,
+      );
+      assert.match($("#bookingTitle").textContent, /Teatro com planta/);
+      assert.ok($("#plot polygon"));
+      assert.equal($("#plot image"), null);
+      $("#seatSearch").value = "L20";
+      $("#locate").dispatchEvent(
+        new window.Event("submit", { cancelable: true }),
+      );
+      assert.equal($('[data-i="239"]').getAttribute("aria-label"), "L20");
+      assert.match($("#mapTip").textContent, /Superior/);
+    },
+  );
   await screen("index", "/eventos", customer, async () => {
     await wait(() => !$("#orders").disabled && $(".show-card"));
     const card = [...document.querySelectorAll(".show-card")].find((el) =>

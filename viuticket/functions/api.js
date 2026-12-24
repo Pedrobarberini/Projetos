@@ -122,7 +122,7 @@ async function route(request, storage, verifyGoogle) {
       if (pathname === "/api/admin/reservations")
         return storage("reservations");
       const art = pathname.match(
-        /^\/api\/admin\/art\/(\d{1,2})\/(cover|banner)$/,
+        /^\/api\/admin\/art\/(\d{1,2})\/(cover|banner|plan)$/,
       );
       if (art)
         return storage("art", {

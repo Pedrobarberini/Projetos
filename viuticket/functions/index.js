@@ -52,7 +52,7 @@ export const viuticketApi = onRequest(
     ];
     if (local) origins.push("http://127.0.0.1:5010", "http://localhost:5010");
     if (
-      req.rawBody?.length > (req.path === "/api/admin/events" ? 900000 : 4096)
+      req.rawBody?.length > (req.path === "/api/admin/events" ? 1850000 : 4096)
     ) {
       res
         .set("Cache-Control", "no-store")

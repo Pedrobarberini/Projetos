@@ -1,4 +1,5 @@
 import { sections, sides, stages, rowLabel } from "./functions/layout.js";
+import { interpolate } from "./functions/drawing.js";
 
 // Unidades de uma cadeira. X cresce para a direita e Y para baixo na planta.
 const vectors = [
@@ -18,6 +19,12 @@ function lateral(col, n) {
   );
 }
 export function point(block, row, x) {
+  if (block.corners)
+    return interpolate(
+      block.corners,
+      0.5 + x / (2 * block.half),
+      (row + 0.5) / block.rows,
+    );
   const distance = block.depth + row,
     angle = block.round ? x / distance : 0;
   const across = block.round ? Math.sin(angle) * distance : x - block.shift;
@@ -36,9 +43,74 @@ export function outline(b, front = -0.48, back = b.rows - 0.52) {
     points.push(point(b, back, b.half * ((i * 2) / n - 1)));
   return points;
 }
+// Conserve proporções e distâncias da imagem. Use a menor distância entre
+// fileiras ou cadeiras como unidade, inclusive em setores em forma de leque.
+function fromDrawing(blocks, drawing) {
+  const origin = interpolate(drawing.stage, 0.5, 0.5);
+  let pitch = Infinity;
+  for (const b of blocks) {
+    b.half = lateral(b.columns - 1, b.columns) + 0.5;
+    const points = drawing.areas[b.zone].corners;
+    for (let i = 0; i < 4; i++) {
+      const a = points[i],
+        next = points[(i + 1) % 4],
+        prev = points[(i + 3) % 4];
+      const x = next.x - a.x,
+        y = next.y - a.y,
+        u = prev.x - a.x,
+        v = prev.y - a.y;
+      const cross = x * v - y * u;
+      const width = cross / Math.hypot(u, v),
+        height = cross / Math.hypot(x, y);
+      pitch = Math.min(
+        pitch,
+        (i % 2 ? height : width) / (2 * b.half),
+        (i % 2 ? width : height) / b.rows,
+      );
+    }
+  }
+  const project = (points) =>
+    points.map((p) => ({
+      x: (p.x - origin.x) / pitch,
+      y: (p.y - origin.y) / pitch,
+    }));
+  const stageCorners = project(drawing.stage);
+  let count = 0;
+  for (const b of blocks) {
+    const area = drawing.areas[b.zone];
+    b.corners = project(area.corners);
+    b.elevation = area.elevation;
+    b.rise = area.rise / 100;
+    count += b.count;
+  }
+  const all = [...stageCorners, ...blocks.flatMap((b) => b.corners)];
+  const xs = all.map((p) => p.x),
+    ys = all.map((p) => p.y);
+  const left = Math.min(...xs),
+    right = Math.max(...xs),
+    top = Math.min(...ys),
+    bottom = Math.max(...ys);
+  const length = (i) => {
+    const a = stageCorners[i],
+      b = stageCorners[(i + 1) % 4];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  return {
+    blocks,
+    stageCorners,
+    stageW: (length(0) + length(2)) / 4,
+    stageH: (length(1) + length(3)) / 4,
+    count,
+    width: right - left + 4,
+    height: bottom - top + 4,
+    cx: (left + right) / 2,
+    cy: (top + bottom) / 2,
+  };
+}
 export function makePlan(event) {
   const blocks = sections(event),
     round = event.stage === "center";
+  if (event.drawing) return fromDrawing(blocks, event.drawing);
   const stage = event.stage ?? "top",
     horizontal = stage === "top" || stage === "bottom";
   const half = Math.max(
@@ -64,6 +136,8 @@ export function makePlan(event) {
       shift,
       depth,
       level: depth - first,
+      elevation: (depth - first) * 0.18,
+      rise: 0.18,
       half: lateral(b.columns - 1, b.columns) + 0.5,
     });
     depths.set(direction, depth + b.rows + 1.25);
@@ -110,7 +184,7 @@ export function place(b, row, col) {
     column: col,
     id: rowLabel(r) + (col + 1),
     x,
-    y: b.level + row,
+    y: b.elevation + row * b.rise,
     mx,
     my,
   };
@@ -148,6 +222,14 @@ function sectorShape(b, color) {
 }
 function stageShape(plan) {
   const { stageW: w, stageH: h, round, stage } = plan;
+  if (plan.stageCorners) {
+    const [a, b] = plan.stageCorners;
+    const points = plan.stageCorners.map((p) => p.x + "," + p.y).join(" ");
+    const rotation =
+      (((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI + 270) % 180) - 90;
+    const font = Math.min(w * 0.36, h * 0.92);
+    return `<polygon points="${points}" fill="var(--accent)" opacity=".9"/><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--text)" stroke-width="${font * 0.14}"/><text transform="rotate(${rotation})" fill="var(--base)" font-size="${font}" dy=".35em">PALCO</text>`;
+  }
   const rotate = stage === "left" ? -90 : stage === "right" ? 90 : 0;
   const size = round
     ? w * 0.42
@@ -176,6 +258,9 @@ export function floorSVG(
       result += `<circle cx="${s.mx}" cy="${s.my}" r="${f.w / 130}" fill="var(--accent)" stroke="var(--base)" stroke-width="${f.w / 520}" pointer-events="none"/>`;
     }
   } else {
+    if (plan.stageCorners)
+      for (const b of plan.blocks)
+        result += `<polygon points="${b.corners.map((p) => p.x + "," + p.y).join(" ")}" stroke="${colors[b.zone]}" stroke-width=".04" fill="${colors[b.zone]}" fill-opacity=".08"/>`;
     const append = (s) => {
       const { i, id, r, zone, mx, my, column } = s;
       const b = plan.blocks[zone],

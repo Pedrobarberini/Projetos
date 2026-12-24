@@ -53,8 +53,9 @@ export function snapshot({
   sectors,
   stage = "top",
   offset = 0,
+  drawing = null,
 }) {
-  return { title, venue, city, start, sectors, stage, offset };
+  return { title, venue, city, start, sectors, stage, offset, drawing };
 }
 export function validateEvent(input) {
   const requireValue = (ok, message) => {
@@ -86,7 +87,7 @@ export function validateEvent(input) {
     Array.isArray(sectors) && sectors.length > 0 && sectors.length <= 6,
     "Use de 1 a 6 setores.",
   );
-  const { stage, offset, sizes } = validateLayout(input);
+  const { stage, offset, sizes, drawing } = validateLayout(input);
   const names = new Set();
   const zones = sectors.map((s, index) => {
     const name = field(s?.name, 30);
@@ -105,6 +106,7 @@ export function validateEvent(input) {
   return {
     stage,
     offset,
+    drawing,
     title: field(input.title, 90),
     venue: field(input.venue, 90),
     city: field(input.city, 60),

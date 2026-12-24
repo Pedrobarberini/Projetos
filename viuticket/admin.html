@@ -153,11 +153,91 @@
             <i data-lucide="plus"></i>Setor
           </button>
         </div>
-        <p>
+        <div class="tracing">
+          <div class="bar">
+            <div>
+              <b>Planta baixa</b>
+              <p>
+                JPG, PNG, WebP ou primeira página de um PDF, até 12 MB. Só a
+                administração acessa a imagem.
+              </p>
+            </div>
+            <button type="button" id="uploadPlan">Carregar planta</button>
+            <input
+              id="planFile"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
+              hidden
+            />
+          </div>
+          <p id="planFileStatus" role="status"></p>
+          <div id="traceTools" hidden>
+            <div id="parts" aria-label="Área a marcar"></div>
+            <p id="traceHint" role="status"></p>
+            <div class="trace-scroll">
+              <div id="sheet">
+                <img
+                  id="underlay"
+                  alt="Planta baixa de referência"
+                  draggable="false"
+                />
+                <svg
+                  id="marks"
+                  role="group"
+                  aria-label="Marcação de palco e setores"
+                  tabindex="0"
+                ></svg>
+              </div>
+            </div>
+            <div class="trace-actions">
+              <button type="button" id="changeFront">Girar frente</button>
+              <button type="button" id="eraseMark">Refazer área</button>
+              <button type="button" id="undoMark">Desfazer</button>
+              <label
+                >Zoom
+                <input
+                  type="range"
+                  min="100"
+                  max="350"
+                  value="100"
+                  step="25"
+                  id="sheetZoom"
+              /></label>
+              <button type="button" id="panSheet" aria-pressed="false" hidden>
+                Mover planta
+              </button>
+              <button type="button" id="removePlan">Retirar planta</button>
+            </div>
+            <p>
+              A linha branca indica a frente do palco ou a primeira fileira.
+              Arraste os pontos para ajustar os cantos e o interior para mover a
+              área.
+            </p>
+            <div id="tier" class="fields" hidden>
+              <label
+                >Altura inicial do setor (m)<input
+                  id="elevation"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+              /></label>
+              <label
+                >Desnível entre fileiras (cm)<input
+                  id="rise"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+              /></label>
+            </div>
+          </div>
+        </div>
+        <p id="autoHint">
           Defina as fileiras e a quantidade de cadeiras por fileira. O primeiro
           setor é o mais próximo do palco em cada lado.
         </p>
-        <div class="fields stage-fields">
+        <div id="autoStage" class="fields stage-fields">
           <label
             >Posição do palco
             <select id="stagePosition">
@@ -187,6 +267,26 @@
         <div class="plan-preview">
           <div class="bar">
             <b>Prévia da planta</b><strong id="capacity" role="status"></strong>
+          </div>
+          <div id="previewSwitch" hidden>
+            <button type="button" aria-pressed="false" id="see2d">
+              Mapa 2D
+            </button>
+            <button type="button" aria-pressed="true" id="see3d">
+              Vista 3D
+            </button>
+            <select id="viewFrom" aria-label="Posição da câmera"></select>
+          </div>
+          <p id="traceAlert" role="alert" hidden></p>
+          <div id="preview3d" hidden>
+            <canvas
+              id="model"
+              aria-label="Vista estimada da planta marcada"
+            ></canvas>
+            <p>
+              Arraste para girar. As distâncias e alturas são estimadas a partir
+              da planta e das fileiras.
+            </p>
           </div>
           <div
             id="planDrawing"
