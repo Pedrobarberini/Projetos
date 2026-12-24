@@ -1,3 +1,4 @@
+import { seatName } from "../functions/layout.js";
 import { Window } from "happy-dom";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
@@ -5,7 +6,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 
 // Os tokens são reais do Auth Emulator. Apenas o pop-up do Google é substituído.
-export async function checkPanel(origin, manager, customer) {
+export async function checkPanel(origin, manager, customer, arena) {
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, "127.0.0.1:8086");
   const originalFetch = globalThis.fetch;
   const $ = (s) => document.querySelector(s);
@@ -88,7 +89,8 @@ export async function checkPanel(origin, manager, customer) {
           Buffer.from(bundle.outputFiles[0].text).toString("base64") +
           "#" +
           entry +
-          (token === manager)
+          (token === manager) +
+          encodeURIComponent(path)
       );
       await check();
     } finally {
@@ -111,6 +113,21 @@ export async function checkPanel(origin, manager, customer) {
     assert.ok($("#editor").open);
     $("#add").click();
     assert.equal(document.querySelectorAll(".zone").length, 4);
+    $("#stagePosition").value = "center";
+    $("#stagePosition").dispatchEvent(new window.Event("change"));
+    assert.equal($(".zoneSide").hidden, false);
+    $(".zoneRows").value = "400";
+    $(".zoneColumns").value = "400";
+    $(".zoneColumns").dispatchEvent(
+      new window.Event("input", { bubbles: true }),
+    );
+    assert.equal($("#capacity").textContent, "160.240 lugares");
+    assert.equal(
+      document.querySelectorAll("#planDrawing [data-block]").length,
+      4,
+    );
+    $('[data-step="1"]').click();
+    assert.equal(document.querySelectorAll(".zoneRows")[1].value, "400");
     $("#dismiss").click();
     await pause(20);
     $('[data-edit="3"]').click();
@@ -154,6 +171,49 @@ export async function checkPanel(origin, manager, customer) {
     assert.match($(".proof").textContent, /50,00/);
     assert.match($(".proof").textContent, /Pista central/);
   });
+  await screen(
+    "index",
+    "/evento/" + arena.slug + "/lugares",
+    customer,
+    async () => {
+      await wait(
+        () =>
+          !$("#orders").disabled &&
+          !$("#booking").hidden &&
+          $("#status").hidden,
+      );
+      assert.equal(document.querySelectorAll("#plot circle").length, 0);
+      assert.equal(document.querySelectorAll("#plot [data-block]").length, 4);
+      $("#sectorPicker").value = "2";
+      $("#sectorPicker").dispatchEvent(new window.Event("change"));
+      assert.ok($("#plot .seat"));
+      $("#reset").click();
+      const search = (code) => {
+        $("#seatSearch").value = code;
+        $("#locate").dispatchEvent(
+          new window.Event("submit", { cancelable: true }),
+        );
+      };
+      search("Z900");
+      assert.match($("#mapTip").textContent, /inexistente/);
+      search(seatName(arena, 120123));
+      assert.match($("#mapTip").textContent, /Indisponível/);
+      const code = seatName(arena, 159999);
+      search(code);
+      assert.ok(document.querySelectorAll("#plot circle").length < 500);
+      const last = $('[data-i="159999"]');
+      assert.equal(last.getAttribute("aria-label"), code);
+      last.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      $("#buy").click();
+      assert.ok(
+        $(".pass-seat").textContent.includes("Arquibancada 4 · " + code),
+      );
+      $("#confirm").click();
+      await wait(() => $(".proof"));
+      assert.ok($(".proof").textContent.includes(code));
+      assert.match($(".proof").textContent, /40,00/);
+    },
+  );
   console.log(
     "Painel restrito, editor de setores, agenda dinâmica e comprovante validados.",
   );

@@ -1,0 +1,243 @@
+import { OrthographicCamera, PerspectiveCamera, Vector3 } from "three";
+import { builder, stage, chair } from "./auditorium.js";
+import { clamp, projection, screenPoint } from "./venue.js";
+import { createRenderer, software } from "./raster.js";
+import { point } from "./floor.js";
+
+const rise = 0.18;
+const lightScale = (p) =>
+  Math.max(1, Math.min(18, Math.max(p.stageW, p.stageH) / 9));
+function platform(mesh, p) {
+  if (!p.round) {
+    // O palco do auditório original é orientado e redimensionado para a nova planta.
+    const { u, v } = p.blocks[0],
+      data = mesh.data;
+    stage(mesh);
+    for (let i = 0; i < data.length; i += 6) {
+      const x = (data[i] * Math.max(p.stageW, p.stageH)) / 6.1;
+      const z = ((data[i + 2] + 2.97) * Math.min(p.stageW, p.stageH)) / 1.68;
+      data[i] = x * v + z * u;
+      data[i + 1] *= lightScale(p);
+      data[i + 2] = z * v - x * u;
+    }
+    return;
+  }
+  const h = lightScale(p),
+    radius = p.stageW;
+  // Plataforma e telão panorâmico com faixas de luz visíveis dos quatro lados.
+  const at = (i, r, y, c) => [
+    Math.cos((i * Math.PI) / 64) * r * radius,
+    y * h,
+    Math.sin((i * Math.PI) / 64) * r * radius,
+    ...c,
+  ];
+  for (let i = 0; i < 128; i++) {
+    const band = (r, low, high, c, d = c) =>
+      mesh.quad(
+        at(i, r, low, c),
+        at(i + 1, r, low, c),
+        at(i + 1, r, high, d),
+        at(i, r, high, d),
+      );
+    mesh.tri(
+      at(0, 0, 0.69, [0.92, 0.61, 0.46]),
+      at(i, 1, 0.69, [0.36, 0.24, 0.56]),
+      at(i + 1, 1, 0.69, [0.36, 0.24, 0.56]),
+    );
+    band(1, 0, 0.57, [0.09, 0.08, 0.19], [0.55, 0.28, 0.59]);
+    band(1, 0.57, 0.69, [1, 0.73, 0.55]);
+    band(0.53, 2, 2.15, [0.95, 0.63, 0.38]);
+    band(
+      0.53,
+      2.15,
+      4.2,
+      [0.9, 0.31, 0.43],
+      [0.21 + 0.13 * Math.sin(i * 0.78), 0.12, 0.57],
+    );
+    band(0.53, 4.2, 4.36, [0.76, 0.68, 1]);
+    if (i % 4 === 0) {
+      const [x, y, z] = at(i, 0.86, 0.81, []);
+      mesh.box(x, y, z, 0.15 * h, 0.25 * h, 0.15 * h, [253, 228, 183]);
+    }
+  }
+  mesh.box(0, 1.56 * h, 0, 0.1 * h, 1.74 * h, 0.1 * h, [40, 36, 62]);
+}
+const position = (s) => ({ x: s.mx, y: s.y * rise + 0.66, z: s.my });
+export function arenaCamera(p, seat, aspect, overview, turn = 0, tilt = 0) {
+  const size = Math.max(p.width, p.height, 10);
+  let cam;
+  if (overview) {
+    const elevation = clamp(1.17 + tilt, 0.72, 1.56);
+    const cx = Math.sin(turn),
+      cz = Math.cos(turn);
+    const w = Math.abs(cz) * p.width + Math.abs(cx) * p.height;
+    const h = Math.abs(cx) * p.width + Math.abs(cz) * p.height;
+    const height = Math.max(
+      ...p.blocks.map((b) => (b.level + b.rows) * rise + 1),
+      5 * lightScale(p),
+    );
+    const extent =
+      0.53 *
+      Math.max(
+        w / aspect,
+        h * Math.sin(elevation) + height * Math.cos(elevation),
+      );
+    cam = new OrthographicCamera(
+      -extent * aspect,
+      extent * aspect,
+      extent,
+      -extent,
+      0.05,
+      size * 6,
+    );
+    const center = new Vector3(p.cx, height / 2, p.cy);
+    cam.position
+      .set(
+        cx * Math.cos(elevation),
+        Math.sin(elevation),
+        cz * Math.cos(elevation),
+      )
+      .multiplyScalar(3 * size)
+      .add(center);
+    cam.lookAt(center);
+  } else {
+    cam = new PerspectiveCamera(61, aspect, 0.08, size * 4);
+    cam.position.set(seat.mx, seat.y * rise + 1.23, seat.my);
+    cam.rotation.order = "YXZ";
+    cam.lookAt(0, 2.1 * lightScale(p), 0);
+    cam.rotation.y += turn;
+    cam.rotation.x = clamp(cam.rotation.x + tilt, -1.25, 1.25);
+  }
+  cam.updateMatrixWorld();
+  return cam;
+}
+
+export function arenaMesh(p, seats, palette, unavailable, cart, focus) {
+  const mesh = builder(),
+    from = seats[focus];
+  platform(mesh, p);
+  // Superfície de cada setor. Limite de subdivisões independente da capacidade.
+  for (const b of p.blocks) {
+    const segments = p.round ? Math.min(22, b.columns) : 1;
+    const bands = Math.min(44, b.rows);
+    const vertex = (r, i, brightness) => {
+      const a = point(b, r, b.half * ((i * 2) / segments - 1));
+      return [
+        a.x,
+        (b.level + r) * rise - 0.02,
+        a.y,
+        ...palette[b.zone].map((v) => (v * brightness) / 255),
+      ];
+    };
+    for (let n = 0; n < bands; n++) {
+      const r = (n * b.rows) / bands - 0.48,
+        end = ((n + 1) * b.rows) / bands - 0.48;
+      const k = p.count <= 1000 ? 0.21 : 0.7;
+      for (let i = 0; i < segments; i++) {
+        mesh.quad(
+          vertex(r, i, k * 0.65),
+          vertex(r, i + 1, k * 0.65),
+          vertex(end, i + 1, k),
+          vertex(end, i, k),
+        );
+      }
+    }
+  }
+  // A vista individual concentra os detalhes nas cadeiras vizinhas.
+  for (const s of seats) {
+    const selected = cart.has(s.i);
+    const dist = from
+      ? (s.mx - from.mx) ** 2 + (s.my - from.my) ** 2
+      : Infinity;
+    if (s === from || (p.count > 1000 && !selected && dist > 190)) continue;
+    const color =
+      palette[
+        unavailable(s.i)
+          ? palette.length - 1
+          : selected
+            ? palette.length - 2
+            : s.zone
+      ];
+    const yaw = Math.atan2(s.mx, s.my),
+      y = s.y * rise;
+    if (dist < 17) chair(mesh, { x: s.mx, y, z: s.my, yaw }, color);
+    else {
+      const size =
+        !from && selected
+          ? Math.max(0.68, Math.max(p.width, p.height) / 85)
+          : 0.68;
+      mesh.box(s.mx, y + 0.57, s.my, size, 0.78, size * 0.87, color, yaw);
+    }
+  }
+  return new Float32Array(mesh.data);
+}
+
+let renderer;
+export function createArenaView(plan) {
+  let seats,
+    colors,
+    unavailable,
+    selection,
+    overviewMesh,
+    detail,
+    focusKey,
+    matrix;
+  function update(list, cart, off, palette) {
+    seats = list;
+    colors = palette;
+    unavailable = off;
+    selection = cart;
+    overviewMesh = detail = null;
+  }
+  function draw(canvas, focus, cart, overview, turn, tilt, small, moving) {
+    if (!canvas?.clientWidth || !canvas.clientHeight) return;
+    if (!renderer) {
+      try {
+        renderer = createRenderer();
+      } catch {
+        renderer = software;
+      }
+    }
+    const ratio = moving
+      ? 0.85
+      : Math.min(2, window.devicePixelRatio || 1, 1600 / canvas.clientWidth);
+    const w = (canvas.width = Math.round(canvas.clientWidth * ratio));
+    const h = (canvas.height = Math.round(canvas.clientHeight * ratio));
+    const view = projection(
+      arenaCamera(plan, seats[focus], w / h, overview, turn, tilt),
+    );
+    if (overview) {
+      matrix = view;
+      overviewMesh ??= arenaMesh(plan, seats, colors, unavailable, selection);
+    } else if (!detail || focusKey !== focus) {
+      focusKey = focus;
+      detail = arenaMesh(plan, seats, colors, unavailable, selection, focus);
+    }
+    const ctx = canvas.getContext("2d");
+    renderer(ctx, overview ? overviewMesh : detail, view);
+    if (overview) {
+      const pt = screenPoint(position(seats[focus]), matrix, w, h);
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 6 * ratio, 0, Math.PI * 2);
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2 * ratio;
+      ctx.stroke();
+    }
+  }
+  function pick(canvas, x, y) {
+    if (!matrix) return;
+    const rect = canvas.getBoundingClientRect();
+    let nearest = null,
+      distance = Math.max(10, rect.width / 32) ** 2;
+    for (const s of seats) {
+      const pt = screenPoint(position(s), matrix, rect.width, rect.height);
+      const d = (x - rect.left - pt.x) ** 2 + (y - rect.top - pt.y) ** 2;
+      if (d < distance) {
+        nearest = s.i;
+        distance = d;
+      }
+    }
+    return nearest;
+  }
+  return { draw, update, pick };
+}

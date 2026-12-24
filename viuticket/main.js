@@ -3,7 +3,7 @@ import "./style.css";
 import "./events.css";
 import { startEvents } from "./events.js";
 import { html, money, dateLabel, hour, program, withArt } from "./display.js";
-import { zoneFor, ticketCents, initial } from "./functions/program.js";
+import { ticketCents, initial } from "./functions/program.js";
 import {
   suggestSeats,
   review,
@@ -33,7 +33,10 @@ import {
   ChevronRight,
   Search,
 } from "lucide";
-import { mapSeat, stagePath, clamp } from "./venue.js";
+import { makePlan, makeSeats, frame, floorSVG, middleSeat } from "./floor.js";
+import { seatIndex, rowLabel } from "./functions/layout.js";
+import { createArenaView } from "./arena-view.js";
+import { clamp } from "./venue.js";
 import { createView } from "./venue-view.js";
 const $ = (s) => document.querySelector(s),
   icon = (n) => '<i data-lucide="' + n + '"></i>',
@@ -68,7 +71,6 @@ import {
 } from "./functions/catalog.js";
 import {
   api,
-  layout,
   inventory,
   catalog,
   adminAccess,
@@ -129,10 +131,13 @@ let currentEvent = initial[0],
   prices,
   labels,
   colors;
-const zoned = (layout) =>
-  layout.map((s) => ({ ...s, zone: zoneFor(currentEvent, s.i) }));
+let plan,
+  legacySeats,
+  viewport,
+  target,
+  mapFrame = 0;
 let seats = demoSeats,
-  holds = [],
+  occupied = new Set(),
   ready = !api,
   pending = false;
 let show = 0,
@@ -149,25 +154,29 @@ let show = 0,
 const cost = (i) => ticketCents(currentEvent, i, cart.get(i)) / 100,
   total = () => [...cart.keys()].reduce((n, i) => n + cost(i), 0);
 const unavailable = (i) =>
-  blocked(show, i) ||
+  (currentEvent.demoBlocked !== false && blocked(show, i)) ||
   (api
-    ? holds.some((h) => h.show === show && h.seat === i)
+    ? occupied.has(i)
     : historyList.some((o) => o.show === show && o.ids.includes(i)));
 function cleanCart() {
   for (let i of cart.keys()) if (unavailable(i)) cart.delete(i);
-  if (unavailable(focus)) focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
+  if (!seats[focus] || unavailable(focus))
+    focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
 }
 cleanCart();
 function render() {
   if ($("#booking").hidden) return;
-  const remaining = seats.filter((s) => !unavailable(s.i)).length;
+  let remaining = seats.length;
+  if (api && (currentEvent.demoBlocked === false || show >= initial.length))
+    remaining -= occupied.size;
+  else for (const s of seats) if (unavailable(s.i)) remaining--;
   $("#available").textContent = !ready
     ? ""
     : remaining === 0
       ? "Sem lugares livres"
       : remaining === 1
         ? "1 lugar livre"
-        : remaining + " lugares livres";
+        : remaining.toLocaleString("pt-BR") + " lugares livres";
   $("#suggest").disabled = !ready || pending || !remaining;
   $("#jumpToOrder").hidden = !cart.size;
   $("#jumpToOrder").textContent =
@@ -196,26 +205,12 @@ function render() {
   $("#depth").className = view ? "active" : "";
   $("#depth").setAttribute("aria-pressed", String(view));
   $("#flat").setAttribute("aria-pressed", String(!view));
-  $("#plot").innerHTML =
-    `<svg viewBox="0 0 800 478"><defs><linearGradient id="light" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".18"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><path d="${stagePath} L655 99 H145Z" fill="url(#light)"/><path d="${stagePath}" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" fill="none" style="filter:drop-shadow(0 0 7px var(--accent))"/><g fill="var(--muted)" font-size="13" font-weight="700" text-anchor="middle"><text x="400" y="62" letter-spacing="5">PALCO</text>` +
-    seats
-      .map(({ i, id, x, y, zone, r }) => {
-        let { x: X, y: Y } = mapSeat({ x, y }),
-          selected = cart.has(i),
-          off = unavailable(i);
-        return (
-          (i % 20
-            ? ""
-            : `<text x="64" y="${Y + 5}">${id[0]}</text><text x="736" y="${Y + 5}">${id[0]}</text>`) +
-          `<g transform="translate(${X} ${Y})"><circle r="10" fill="${colors[off ? sectors.length + 1 : selected ? sectors.length : zone]}" ${off ? "" : `role="button" tabindex="0" aria-label="${id}" aria-pressed="${selected}" class="seat" data-i="${i}"`}><title>${id} · ${off ? "Indisponível" : money(prices[zone])}</title></circle>${selected ? '<path d="M-5 0l3 3 7-7" pointer-events="none" stroke="var(--base)" stroke-width="2.5" fill="none"/>' : ""}</g>`
-        );
-      })
-      .join("") +
-    "</g></svg>";
+  $("#navigationMap").hidden = view;
+  if (!view) drawMap();
   $("footer").innerHTML = labels
     .map(
       (l, i) =>
-        `<span><b class="dot" style="background:${colors[i]}"></b>${l}${prices[i] !== undefined ? " · " + money(prices[i]) : ""}</span>`,
+        `<span><b class="dot" style="background:${colors[i]}"></b>${i < sectors.length ? i + 1 + " · " : ""}${l}${prices[i] !== undefined ? " · " + money(prices[i]) : ""}</span>`,
     )
     .join("");
   if (cart.size && !cart.has(focus)) focus = [...cart.keys()][0];
@@ -234,16 +229,22 @@ function render() {
     seats[focus].id +
     '</span><button aria-label="Próxima cadeira" id="next">❯</button>';
   $("#hint").textContent = overview
-    ? "Toque para selecionar ou arraste para girar."
+    ? seats.length > 1000
+      ? "Toque para aproximar no mapa 2D ou arraste para girar."
+      : "Toque para selecionar ou arraste para girar."
     : "Vista estimada. Arraste para olhar ao redor.";
   for (let dir of [-1, 1])
     $(dir < 0 ? "#prev" : "#next").onclick = () => {
-      let a =
-        cart.size > 0
-          ? [...cart.keys()]
-          : seats.filter((s) => !unavailable(s.i)).map((s) => s.i);
-      if (!a.length) return;
-      focus = a[(a.indexOf(focus) + dir + a.length) % a.length];
+      if (cart.size) {
+        const a = [...cart.keys()];
+        focus = a[(a.indexOf(focus) + dir + a.length) % a.length];
+      } else {
+        let next = focus;
+        do {
+          next = (next + dir + seats.length) % seats.length;
+        } while (next !== focus && unavailable(next));
+        focus = next;
+      }
       angle = tilt = 0;
       render();
     };
@@ -321,28 +322,113 @@ $("#centerView").onclick = () => {
   draw();
 };
 
-function transform() {
-  let m = $("#map");
-  dx = Math.max(-1, Math.min(1, dx / (m.clientWidth || 1))) * m.clientWidth;
-  dy = Math.max(-1, Math.min(1, dy / (m.clientHeight || 1))) * m.clientHeight;
-  $("#plot").style.transform =
-    "translate(" + dx + "px," + dy + "px) scale(" + scale + ")";
+function baseFrame() {
+  const width = $("#map").clientWidth || 800;
+  return frame(plan, width < 560 ? 1.06 : 1.68);
+}
+function drawMap() {
+  if (!plan || view || $("#booking").hidden) return;
+  const base = baseFrame();
+  scale = clamp(scale, 1, Math.max(2, base.w / 9));
+  const bound = (v, size) => clamp(v, -size / 2, size / 2);
+  dx = scale === 1 ? 0 : bound(dx, plan.width);
+  dy = scale === 1 ? 0 : bound(dy, plan.height);
+  viewport = frame(plan, base.w / base.h, scale, plan.cx + dx, plan.cy + dy);
+  $("#plot").innerHTML = floorSVG(plan, viewport, colors, {
+    seats,
+    cart,
+    unavailable,
+    prices: prices.map(money),
+    target,
+  });
+  const current = seats[target];
+  $("#mapTip").textContent = current
+    ? current.id +
+      " · " +
+      currentEvent.sectors[current.zone].name +
+      " · " +
+      (unavailable(target) ? "Indisponível" : money(prices[current.zone]))
+    : viewport.w > 48
+      ? "Toque em uma área ou escolha um setor para ver as cadeiras."
+      : scale > 1
+        ? "Arraste para explorar. Toque em uma cadeira para selecionar."
+        : "Toque em uma cadeira ou use + para ampliar.";
+  $("#minus").disabled = scale === 1;
+  $("#plus").disabled = scale >= Math.max(2, base.w / 9);
+}
+function reveal(i) {
+  const s = seats[i];
+  target = i;
+  dx = s.mx - plan.cx;
+  dy = s.my - plan.cy;
+  scale = Math.max(1, baseFrame().w / ($("#map").clientWidth < 500 ? 12 : 18));
+  $("#sectorPicker").value = String(s.zone);
+  drawMap();
+}
+$("#locate").onsubmit = (e) => {
+  e.preventDefault();
+  const i = seatIndex(currentEvent, $("#seatSearch").value);
+  if (i < 0) {
+    $("#mapTip").textContent =
+      "Cadeira inexistente neste mapa. Use a letra da fileira e o número, como A10.";
+    return;
+  }
+  if (!cart.size && !unavailable(i)) focus = i;
+  reveal(i);
+  render();
+};
+$("#sectorPicker").onchange = (e) => {
+  if (e.target.value === "") return $("#reset").click();
+  const b = plan.blocks[Number(e.target.value)];
+  reveal(middleSeat(b));
+};
+$("#plot").onclick = (e) => {
+  const block = e.target.closest("[data-block]");
+  if (!block) return;
+  const b = plan.blocks[Number(block.dataset.block)],
+    rect = $("#plot").getBoundingClientRect();
+  if (!rect.width) return reveal(middleSeat(b));
+  const x =
+    viewport.x + viewport.w * ((e.clientX - rect.left) / rect.width - 0.5);
+  const y =
+    viewport.y + viewport.h * ((e.clientY - rect.top) / rect.height - 0.5);
+  reveal(nearest(x, y, b.start, b.count));
+};
+function nearest(x, y, start = 0, count = seats.length) {
+  let closest = Infinity,
+    index = start;
+  for (let i = start; i < start + count; i++) {
+    const s = seats[i],
+      d = (s.mx - x) ** 2 + (s.my - y) ** 2;
+    if (d < closest) {
+      closest = d;
+      index = i;
+    }
+  }
+  return index;
 }
 $("#plus").onclick = () => {
-  scale = Math.min(3, scale + 0.5);
-  transform();
+  if (viewport.w > 48) {
+    // O centro da arena pode estar vazio mesmo com milhares de lugares.
+    reveal(nearest(viewport.x, viewport.y));
+    return;
+  }
+  scale *= 1.7;
+  drawMap();
 };
 $("#reset").onclick = () => {
-  dx = dy = 0;
+  $("#sectorPicker").value = "";
+  $("#seatSearch").value = "";
   scale = 1;
-  transform();
+  dx = dy = 0;
+  target = undefined;
+  drawMap();
 };
 $("#minus").onclick = () => {
-  if (scale <= 1.5) $("#reset").click();
-  else {
-    scale -= 0.5;
-    transform();
-  }
+  if (scale <= 1.71) return $("#reset").click();
+  scale /= 1.7;
+  target = undefined;
+  drawMap();
 };
 const sceneCanvas = $("#scene canvas");
 let moveFrame = 0;
@@ -384,9 +470,15 @@ for (const el of [sceneCanvas, $("#map")]) {
       el.setPointerCapture(a.pointerId);
       if (view) move(a.clientX - x, a.clientY - y);
       else {
-        dx += a.clientX - x;
-        dy += a.clientY - y;
-        transform();
+        dx -= ((a.clientX - x) * viewport.w) / el.clientWidth;
+        dy -= ((a.clientY - y) * viewport.h) / el.clientHeight;
+        target = undefined;
+        $("#sectorPicker").value = "";
+        if (!mapFrame)
+          mapFrame = window.requestAnimationFrame(() => {
+            mapFrame = 0;
+            drawMap();
+          });
       }
       x = a.clientX;
       y = a.clientY;
@@ -399,7 +491,13 @@ for (const el of [sceneCanvas, $("#map")]) {
       moveFrame = 0;
       if (!dragged && overview && a.type === "pointerup") {
         const i = venue.pick(el, a.clientX, a.clientY);
-        if (i != null) toggle(i);
+        if (i != null) {
+          if (seats.length > 1000) {
+            view = false;
+            render();
+            reveal(i);
+          } else toggle(i);
+        }
       } else draw();
     };
   };
@@ -482,7 +580,8 @@ $("#suggest").onclick = () => {
     focus = ids[0];
     view = false;
     angle = tilt = 0;
-    $("#reset").click();
+    if (baseFrame().w > 48) reveal(ids[Math.floor(ids.length / 2)]);
+    else $("#reset").click();
     $("dialog").close();
     render();
     showOrder();
@@ -491,7 +590,7 @@ $("#suggest").onclick = () => {
 $("#help").onclick = () =>
   modal(
     "Como escolher",
-    "<p>Toque nas cadeiras coloridas para selecionar ou remover. Use + e arraste o mapa para aproximar. Em Visão 3D, selecione os lugares na vista geral. Use “Da cadeira” para olhar ao redor e as setas para comparar os assentos. Centralizar devolve a vista ao palco.</p><p>Mapa fictício e vista estimada. A meia-entrada custa 50% do valor.</p>",
+    "<p>Toque nas cadeiras coloridas para selecionar ou remover. Escolha um setor ou busque o código da cadeira, como AA15. Use + e arraste o mapa para explorar. Na vista geral 3D, toque para escolher uma cadeira ou aproximar a região no mapa de eventos grandes. Use “Da cadeira” para olhar ao redor e as setas para comparar os assentos. Centralizar devolve a vista ao palco.</p><p>Mapa fictício e vista estimada. A meia-entrada custa 50% do valor.</p>",
   );
 function updateUser(next) {
   if (next?.uid !== user?.uid) {
@@ -796,9 +895,8 @@ function checkout() {
       confirm.textContent = "Confirmando…";
       try {
         receipt = await reserve(payload, current);
-        holds.push(
-          ...receipt.ids.map((seat) => ({ show: receipt.show, seat })),
-        );
+        if (show === receipt.show)
+          for (const id of receipt.ids) occupied.add(id);
       } catch (err) {
         if (current !== user) return;
         if (err.status === 412) {
@@ -867,20 +965,19 @@ async function refresh(initial = false) {
   const request = Symbol();
   refreshing = request;
   try {
-    const [status, map] = await Promise.all([
-      inventory(loginEnabled ? show : undefined),
-      initial ? layout() : seats,
-    ]);
+    const next = await inventory(show, seats.length, loginEnabled);
     if (request !== refreshing) return;
-    if (!initial && ready && JSON.stringify(status) === JSON.stringify(holds))
-      return;
-    const lost = ready
-      ? [...cart.keys()].filter((i) =>
-          status.some((h) => h.show === show && h.seat === i),
-        )
-      : [];
-    holds = status;
-    seats = initial ? zoned(map) : map;
+    if (!initial && ready && next.size === occupied.size) {
+      let changed = false;
+      for (const i of next)
+        if (!occupied.has(i)) {
+          changed = true;
+          break;
+        }
+      if (!changed) return;
+    }
+    const lost = ready ? [...cart.keys()].filter((i) => next.has(i)) : [];
+    occupied = next;
     cleanCart();
     ready = true;
     $("#status").hidden = !lost.length;
@@ -906,7 +1003,7 @@ let venue;
 function updateVenue() {
   if ($("#booking").hidden) return;
   if (!$(".preview canvas")?.clientWidth && !sceneCanvas.clientWidth) return;
-  venue ??= createView();
+  venue ??= legacySeats ? createView() : createArenaView(plan);
   const css = window.getComputedStyle(root);
   const palette = colors.slice(0, -1).map((name) => {
     const hex = css.getPropertyValue(name.slice(4, -1)).trim();
@@ -916,7 +1013,7 @@ function updateVenue() {
       .map((byte) => parseInt(byte, 16));
   });
   palette.push(root.dataset.theme === "jade" ? [107, 113, 121] : [73, 78, 101]);
-  venue.update(seats, cart, unavailable, palette);
+  venue.update(legacySeats ?? seats, cart, unavailable, palette);
   draw();
 }
 function draw(moving = false) {
@@ -925,7 +1022,10 @@ function draw(moving = false) {
     venue.draw(sceneCanvas, focus, cart, overview, angle, tilt, false, moving);
   if (!moving) venue.draw($(".preview canvas"), focus, cart, false, 0, 0, true);
 }
-window.onresize = () => updateVenue();
+window.onresize = () => {
+  drawMap();
+  updateVenue();
+};
 let openMap;
 async function initialize() {
   if (loginEnabled) {
@@ -968,15 +1068,33 @@ async function initialize() {
       ]
         .slice(0, sectors.length)
         .concat("var(--accent)", "var(--off)");
-      seats = zoned(demoSeats);
+      plan = makePlan(event);
+      seats = makeSeats(plan);
+      legacySeats = event.sectors.every((s) => s.end !== undefined)
+        ? demoSeats.map((s) => ({ ...s, zone: seats[s.i].zone }))
+        : null;
+      venue = null;
+      $("#sectorPicker").innerHTML =
+        '<option value="">Mapa completo</option>' +
+        plan.blocks
+          .map(
+            (b) =>
+              `<option value="${b.zone}">${b.zone + 1} · ${sectors[b.zone]} · ${rowLabel(b.first)}–${rowLabel(b.first + b.rows - 1)} (${b.columns} por fileira)</option>`,
+          )
+          .join("");
       if (index !== show) {
         show = index;
         cart.clear();
+        occupied.clear();
         focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
         view = false;
         angle = tilt = 0;
-        $("#reset").click();
       }
+      cleanCart();
+      $("#seatSearch").value = "";
+      scale = 1;
+      dx = dy = 0;
+      target = undefined;
       $(".photo").style.backgroundImage = 'url("' + cover + '")';
       if (api) {
         ready = false;

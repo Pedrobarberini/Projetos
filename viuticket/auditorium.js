@@ -9,7 +9,7 @@ const mul = (a, t) => a.map((x) => Math.min(255, x * t));
 const rgb = (a) => a.map((x) => x / 255);
 const lit = (x, y, z, c) => [x, y, z, ...rgb(c)];
 
-function builder() {
+export function builder() {
   const data = [];
   const tri = (a, b, c) => data.push(...a, ...b, ...c);
   function quad(a, b, c, d) {
@@ -133,7 +133,7 @@ function backdrop({ quad, tri, disk }) {
   }
 }
 
-function stage(mesh) {
+export function stage(mesh) {
   const { box, quad, disk } = mesh;
   backdrop(mesh);
   box(0, 2.65, -4.45, 12.12, 4.28, 0.23, [17, 16, 33]);
@@ -339,7 +339,7 @@ function walls(mesh) {
     box(0, 5.12 + j * 0.19, -4.3, 12.2, 0.07, 0.16, [137, 98, 174]);
 }
 
-function chair(mesh, p, color) {
+export function chair(mesh, p, color) {
   const { box, quad } = mesh;
   const cs = cos(p.yaw),
     sn = sin(p.yaw);

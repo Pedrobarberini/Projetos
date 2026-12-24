@@ -408,32 +408,84 @@ form p {
 }
 .zone {
   display: grid;
-  grid-template-columns: 2fr 1fr 1.4fr auto;
-  gap: 7px 14px;
-  align-items: end;
-  border-left: 4px solid var(--z);
-  padding-left: 13px;
+  grid-template-columns: minmax(0, 2fr) minmax(95px, 1fr) minmax(
+      85px,
+      1fr
+    ) minmax(138px, 1.25fr);
+  gap: 10px 12px;
+  padding: 12px 0 12px 14px;
   margin: 18px 0;
+  border-left: 4px solid var(--z);
+  align-items: end;
 }
-.zone button,
-#dismiss {
-  padding: 12px;
-}
-.zone small {
+.zoneSide {
   grid-column: 1/-1;
 }
-#strip {
+.zone-actions {
   display: flex;
-  gap: 3px;
-  margin: 20px 0;
+  gap: 5px;
+  grid-column: 4;
+  justify-content: end;
 }
-#strip b {
-  flex: 1;
-  text-align: center;
-  color: var(--base);
-  border-radius: 4px;
-  padding: 6px 0;
+.zone-actions button {
+  padding: 6px 11px;
+  font-size: 17px;
+  height: 34px;
+}
+.zone small {
+  grid-column: 1/4;
+  align-self: center;
+}
+.stage-fields {
+  align-items: center;
+  margin-bottom: 12px;
+}
+#stageOffset {
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+.plan-preview {
+  --accent: var(--gold);
+  padding: 14px 18px;
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+#capacity {
+  color: var(--gold);
+}
+#planDrawing {
+  width: 100%;
+  min-height: 95px;
+  max-height: 290px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 12px auto;
+}
+#planDrawing svg {
+  display: block;
+  height: auto;
+  width: min(100%, 615px);
+  aspect-ratio: 2.15;
+}
+#planLegend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
   font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#planLegend b {
+  padding: 1px 5px;
+  margin-right: 6px;
+  border-radius: 4px;
+  background: var(--z);
+  color: var(--base);
+}
+#editor {
+  width: min(920px, 96vw);
 }
 .savebar {
   position: sticky;
@@ -513,16 +565,19 @@ form p {
     padding: 18px 14px 0;
   }
   .zone {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-    gap: 6px;
-    padding-left: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    padding-left: 9px;
   }
-  .zone label:first-child {
-    grid-column: 1/3;
+  .zone small,
+  .zone-actions {
+    grid-column: 1/-1;
   }
-  .zone button {
-    grid-column: 3;
-    grid-row: 1;
+  .zone-actions {
+    justify-content: start;
+  }
+  .plan-preview .bar {
+    flex-wrap: wrap;
   }
 }
 @media (max-width: 540px) {

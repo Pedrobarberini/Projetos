@@ -306,8 +306,63 @@ h2 {
   display: block;
   width: 100%;
 }
-#plot {
-  transform-origin: center;
+#plot [data-block] {
+  cursor: zoom-in;
+}
+#plot [data-block]:hover polygon {
+  fill-opacity: 0.85;
+}
+.find-place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+#navigationMap {
+  padding: 6px 20px 0;
+}
+.find-place select,
+#locate {
+  min-width: 0;
+  flex: 2 1 165px;
+  border-radius: 12px;
+  background: var(--base);
+  color: var(--text);
+  height: 42px;
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  padding: 0 10px;
+}
+#locate {
+  display: flex;
+  flex: 1 1 108px;
+  align-items: center;
+  padding-right: 0;
+}
+#seatSearch {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  background: none;
+  border: 0;
+  color: inherit;
+  text-transform: uppercase;
+}
+#seatSearch::placeholder {
+  text-transform: none;
+}
+#locate button {
+  width: 40px;
+  height: 100%;
+  color: var(--accent);
+}
+#mapTip {
+  margin: 8px 0 3px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.4;
 }
 .seat {
   cursor: pointer;
@@ -315,7 +370,7 @@ h2 {
 .seat:hover,
 .seat:focus-visible {
   stroke: var(--text);
-  stroke-width: 2;
+  stroke-width: 0.08;
 }
 .zoom {
   position: absolute;

@@ -17,7 +17,7 @@
     />
     <meta
       property="og:description"
-      content="Explore o mapa de 240 lugares e compare a vista em 3D de cada poltrona. Esta demonstração não realiza cobranças nem emite ingressos."
+      content="Explore o mapa de cada evento e compare a vista em 3D de cada poltrona. Esta demonstração não realiza cobranças nem emite ingressos."
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <script>
@@ -191,6 +191,31 @@
               <button id="suggest">
                 <i data-lucide="sparkles"></i>Sugerir lugares
               </button>
+            </div>
+            <div id="navigationMap">
+              <div class="find-place">
+                <select
+                  id="sectorPicker"
+                  aria-label="Ir para um setor"
+                ></select>
+                <form id="locate">
+                  <input
+                    id="seatSearch"
+                    type="search"
+                    aria-label="Código da cadeira"
+                    placeholder="Ex. A10"
+                    maxlength="9"
+                    autocomplete="off"
+                  />
+                  <button
+                    aria-label="Localizar cadeira"
+                    title="Localizar cadeira"
+                  >
+                    <i data-lucide="search"></i>
+                  </button>
+                </form>
+              </div>
+              <p id="mapTip" role="status"></p>
             </div>
             <div id="map">
               <div id="plot"></div>

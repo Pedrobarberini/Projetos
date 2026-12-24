@@ -1,4 +1,5 @@
-import { shows, prices, seats } from "./catalog.js";
+import { shows, prices } from "./catalog.js";
+import { address, validateLayout } from "./layout.js";
 const descriptions = [
   {
     slug: "aurora-live-tour",
@@ -39,13 +40,21 @@ export const initial = descriptions.map((details, id) => ({
 }));
 export const eventTime = (event) => Date.parse(event.start + ":00-03:00");
 export function zoneFor(event, seat) {
-  return event.sectors.findIndex((s) => seats[seat].r < s.end);
+  return address(event, seat)?.zone ?? -1;
 }
 export function ticketCents(event, seat, rate) {
   return Math.round(event.sectors[zoneFor(event, seat)].cents * rate);
 }
-export function snapshot({ title, venue, city, start, sectors }) {
-  return { title, venue, city, start, sectors };
+export function snapshot({
+  title,
+  venue,
+  city,
+  start,
+  sectors,
+  stage = "top",
+  offset = 0,
+}) {
+  return { title, venue, city, start, sectors, stage, offset };
 }
 export function validateEvent(input) {
   const requireValue = (ok, message) => {
@@ -77,29 +86,25 @@ export function validateEvent(input) {
     Array.isArray(sectors) && sectors.length > 0 && sectors.length <= 6,
     "Use de 1 a 6 setores.",
   );
-  let last = 0;
+  const { stage, offset, sizes } = validateLayout(input);
   const names = new Set();
-  const zones = sectors.map((s) => {
+  const zones = sectors.map((s, index) => {
     const name = field(s?.name, 30);
-    const { end, cents } = s;
+    const { cents } = s;
     requireValue(
       !names.has(name.toLowerCase()),
       "Cada setor precisa de um nome diferente.",
     );
     names.add(name.toLowerCase());
     requireValue(
-      Number.isInteger(end) && end > last && end <= 12,
-      "Os setores devem ocupar fileiras consecutivas de A a L.",
-    );
-    last = end;
-    requireValue(
       Number.isInteger(cents) && cents >= 0 && cents <= 9999999,
       "Preço inválido. Use até R$ 99.999,99.",
     );
-    return { name, end, cents };
+    return { name, ...sizes[index], cents };
   });
-  requireValue(last === 12, "O último setor deve terminar na fileira L.");
   return {
+    stage,
+    offset,
     title: field(input.title, 90),
     venue: field(input.venue, 90),
     city: field(input.city, 60),

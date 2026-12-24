@@ -21,7 +21,17 @@ import {
   eventTime,
   zoneFor,
 } from "./functions/program.js";
-import { holdMinutes, seats } from "./functions/catalog.js";
+import { holdMinutes } from "./functions/catalog.js";
+import {
+  seatName,
+  capacity,
+  sections,
+  sides,
+  sideNames,
+  rowLabel,
+  validateLayout,
+} from "./functions/layout.js";
+import { makePlan, frame, floorSVG } from "./floor.js";
 import {
   html,
   money,
@@ -234,7 +244,7 @@ function drawEvents() {
           .reduce((v, o) => v + o.ids.length, 0);
         return `<article>
  ${live(e) ? `<img loading="lazy" alt="" src="${withArt(e).cover}">` : '<div class="placeholder"><i data-lucide="calendar-days"></i></div>'}
- <div class="name"><b>${html(e.title)}</b><small>${schedule(e)} · ${html(e.venue)}</small></div>
+ <div class="name"><b>${html(e.title)}</b><small>${schedule(e)} · ${html(e.venue)} · ${capacity(e).toLocaleString("pt-BR")} lugares</small></div>
  <span class="status ${live(e) ? "on" : ""}">${live(e) ? "Publicado" : e.published ? "Encerrado" : "Rascunho"}</span>
  <button data-orders="${e.id}">${count} ${count === 1 ? "lugar reservado" : "lugares reservados"}</button>
  <button data-edit="${e.id}" aria-label="Editar ${html(e.title)}"><i data-lucide="pencil"></i>Editar</button></article>`;
@@ -270,7 +280,7 @@ function drawReport() {
       (!id || o.show === Number(id)) &&
       (!state || active(o) === (state === "active")) &&
       clean(
-        reference(o) + " " + o.ids.map((i) => seats[i].id).join(" "),
+        reference(o) + " " + o.ids.map((i) => seatName(o.event, i)).join(" "),
       ).includes(q),
   );
   $("#updated").textContent =
@@ -282,7 +292,9 @@ function drawReport() {
           .map((s, z) => {
             const ids = o.ids.filter((i) => zoneFor(o.event, i) === z);
             return ids.length
-              ? html(s.name) + " · " + ids.map((i) => seats[i].id).join(", ")
+              ? html(s.name) +
+                  " · " +
+                  ids.map((i) => seatName(o.event, i)).join(", ")
               : "";
           })
           .filter(Boolean);
@@ -304,68 +316,119 @@ let editing,
   processing = 0,
   urls = [];
 const feedback = (text) => ($("#feedback").textContent = text);
-const letter = (n) => "ABCDEFGHIJKL"[n - 1];
 function readZones() {
-  return [...document.querySelectorAll(".zone")].map((row) => ({
-    name: row.querySelector("input").value,
-    end: Number(row.querySelector("select").value),
-    cents: Math.round(row.querySelector('[type="number"]').valueAsNumber * 100),
+  return [...document.querySelectorAll(".zone")].map((el) => ({
+    name: el.querySelector(".zoneName").value,
+    cents: Math.round(el.querySelector(".zonePrice").valueAsNumber * 100),
+    rows: el.querySelector(".zoneRows").valueAsNumber,
+    columns: el.querySelector(".zoneColumns").valueAsNumber,
+    side: el.querySelector("select").value,
   }));
 }
-function drawZones() {
-  const rows = zones.map((zone, i) => {
-    const from = (zones[i - 1]?.end ?? 0) + 1,
-      last = i === zones.length - 1;
-    const limit = last ? 12 : zones[i + 1].end - 1;
-    return `<div class="zone" style="--z:var(--z${i})">
- <label>Setor ${i + 1}<input aria-label="Nome do setor ${i + 1}" maxlength="30" required value="${html(zone.name)}"></label>
- <label>De ${letter(from)} até<select aria-label="Última fileira do setor ${i + 1}" ${last ? "disabled" : ""}>${Array.from({ length: limit - from + 1 }, (_, j) => `<option value="${from + j}" ${from + j === zone.end ? "selected" : ""}>${letter(from + j)}</option>`).join("")}</select></label>
- <label>Inteira (R$)<input type="number" min="0" max="99999.99" step="0.01" required value="${Number.isFinite(zone.cents) ? (zone.cents / 100).toFixed(2) : ""}"></label>
- <button type="button" data-remove-zone="${i}" aria-label="Excluir setor ${i + 1}" ${zones.length === 1 ? "disabled" : ""}><i data-lucide="trash-2"></i></button>
- <small>${(zone.end - from + 1) * 20} lugares · Meia <b>${Number.isFinite(zone.cents) ? money(Math.round(zone.cents / 2) / 100) : "—"}</b></small></div>`;
-  });
-  $("#zones").innerHTML = rows.join("");
-  document.querySelectorAll(".zone select").forEach((select, i) => {
-    select.value = String(zones[i].end);
-  });
-  $("#strip").innerHTML = Array.from(
-    { length: 12 },
-    (_, i) =>
-      `<b style="background:var(--z${zones.findIndex((z) => z.end > i)})">${letter(i + 1)}</b>`,
-  ).join("");
-  $("#add").disabled = zones.length === 6;
-  icons();
+function readPlan() {
+  return {
+    stage: $("#stagePosition").value,
+    offset: Number($("#stageOffset").value),
+    sectors: readZones(),
+  };
 }
-$("#zones").onchange = (e) => {
-  if (e.target.tagName === "SELECT") {
-    zones = readZones();
-    drawZones();
+function preview() {
+  const model = readPlan(),
+    arena = model.stage === "center";
+  $("#offsetField").hidden = arena;
+  $("#arenaNote").hidden = !arena;
+  const direction = {
+    top: ["esquerda", "direita"],
+    bottom: ["direita", "esquerda"],
+    right: ["cima", "baixo"],
+    left: ["baixo", "cima"],
+  }[model.stage];
+  $("#offsetLabel").textContent =
+    !arena && model.offset
+      ? Math.abs(model.offset) + "% para " + direction[Number(model.offset > 0)]
+      : "centralizado";
+  const nodes = [...document.querySelectorAll(".zone")];
+  nodes.forEach((el) => (el.querySelector(".zoneSide").hidden = !arena));
+  try {
+    validateLayout(model);
+    const plan = makePlan(model),
+      fmt = (n) => n.toLocaleString("pt-BR");
+    const colors = plan.blocks.map((b) => "var(--z" + b.zone + ")");
+    $("#capacity").textContent =
+      fmt(plan.count) + (plan.count === 1 ? " lugar" : " lugares");
+    $("#planDrawing").innerHTML = floorSVG(plan, frame(plan, 2.15), colors);
+    $("#planLegend").innerHTML = plan.blocks
+      .map((b) => {
+        const s = model.sectors[b.zone];
+        const range =
+          rowLabel(b.first) +
+          (b.rows > 1 ? " – " + rowLabel(b.first + b.rows - 1) : "");
+        nodes[b.zone].querySelector("small").textContent =
+          "Fileiras " +
+          range +
+          " · " +
+          fmt(b.count) +
+          " lugares · Meia " +
+          (Number.isFinite(s.cents)
+            ? money(Math.round(s.cents / 2) / 100)
+            : "—");
+        return `<span style="--z:${colors[b.zone]}"><b>${b.zone + 1}</b>${html(s.name || "Setor " + (b.zone + 1))} · ${fmt(b.count)}</span>`;
+      })
+      .join("");
+  } catch (err) {
+    $("#capacity").textContent = "Confira as quantidades";
+    $("#planDrawing").textContent = err.message;
+    $("#planLegend").textContent = "";
+    nodes.forEach((el) => (el.querySelector("small").textContent = ""));
   }
-};
-$("#zones").oninput = (e) => {
-  if (e.target.type === "number") {
-    const cents = Math.round(e.target.valueAsNumber * 100);
-    e.target.closest(".zone").querySelector("small b").textContent =
-      Number.isFinite(cents) ? money(Math.round(cents / 2) / 100) : "—";
-  }
-};
+}
+function drawZones() {
+  $("#zones").innerHTML = zones
+    .map(
+      (z, i) => `<div class="zone" style="--z:var(--z${i})">
+ <label>Setor ${i + 1}<input class="zoneName" maxlength="30" required value="${html(z.name)}"></label>
+ <label>Inteira (R$)<input class="zonePrice" type="number" min="0" max="99999.99" step="0.01" required value="${Number.isFinite(z.cents) ? (z.cents / 100).toFixed(2) : ""}"></label>
+ <label>Fileiras<input class="zoneRows" type="number" min="1" max="1000" required value="${z.rows}"></label>
+ <label>Cadeiras / fileira<input class="zoneColumns" type="number" min="1" max="1000" required value="${z.columns}"></label>
+ <label class="zoneSide">Lado do palco<select>${sides.map((side) => `<option value="${side}">${sideNames[side]}</option>`).join("")}</select></label>
+ <small></small><div class="zone-actions">
+ <button type="button" data-step="-1" aria-label="Subir setor ${i + 1}" ${i === 0 ? "disabled" : ""}>↑</button>
+ <button type="button" data-step="1" aria-label="Descer setor ${i + 1}" ${i === zones.length - 1 ? "disabled" : ""}>↓</button>
+ <button type="button" data-remove-zone="${i}" aria-label="Excluir setor ${i + 1}" ${zones.length === 1 ? "disabled" : ""}><i data-lucide="trash-2"></i></button></div></div>`,
+    )
+    .join("");
+  document
+    .querySelectorAll(".zone select")
+    .forEach((el, i) => (el.value = zones[i].side));
+  $("#add").disabled = zones.length >= 6;
+  icons();
+  preview();
+}
+$("#stagePosition").onchange =
+  $("#stageOffset").oninput =
+  $("#zones").oninput =
+    preview;
 $("#zones").onclick = (e) => {
-  const b = e.target.closest("[data-remove-zone]");
-  if (!b || zones.length <= 1) return;
+  const button = e.target.closest("button");
+  if (!button || button.disabled) return;
+  const i = [...document.querySelectorAll(".zone")].indexOf(
+    button.closest(".zone"),
+  );
   zones = readZones();
-  zones.splice(Number(b.dataset.removeZone), 1);
-  zones.at(-1).end = 12;
+  if (button.hasAttribute("data-remove-zone")) zones.splice(i, 1);
+  else {
+    const j = i + Number(button.dataset.step);
+    [zones[i], zones[j]] = [zones[j], zones[i]];
+  }
   drawZones();
 };
 $("#add").onclick = () => {
   zones = readZones();
   if (zones.length >= 6) return;
-  const i = zones.findLastIndex((z, i) => z.end - (zones[i - 1]?.end ?? 0) > 1);
-  const { end, cents } = zones[i];
-  zones[i].end = Math.floor((end + (zones[i - 1]?.end ?? 0)) / 2);
-  zones.splice(i + 1, 0, { name: "", end, cents });
+  const { rows, columns, cents } = zones.at(-1);
+  zones.push({ name: "", rows, columns, cents, side: sides[zones.length % 4] });
   drawZones();
-  document.querySelectorAll(".zone")[i + 1].querySelector("input").focus();
+  document.querySelectorAll(".zoneName")[zones.length - 1].focus();
 };
 async function compress(file) {
   if (
@@ -443,7 +506,15 @@ function openEditor(e) {
     : "Publicar evento";
   for (const key of ["title", "start", "genre", "venue", "city", "about"])
     form.elements.namedItem(key).value = e?.[key] ?? "";
-  zones = (e?.sectors ?? initial[0].sectors).map((s) => ({ ...s }));
+  const source = e ?? initial[0];
+  $("#stagePosition").value = source.stage ?? "top";
+  $("#stageOffset").value = String(source.offset ?? 0);
+  zones = sections(source).map(({ zone, rows, columns, side }) => ({
+    ...source.sectors[zone],
+    rows,
+    columns,
+    side,
+  }));
   drawZones();
   $("#art").innerHTML = ["cover", "banner"]
     .map(
@@ -475,7 +546,7 @@ form.onsubmit = async (e) => {
   try {
     const data = validateEvent({
       ...Object.fromEntries(new FormData(form)),
-      sectors: readZones(),
+      ...readPlan(),
       published: publish,
     });
     if (publish && !initial[editing.id] && !editing.cover && !images.cover)

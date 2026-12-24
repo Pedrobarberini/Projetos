@@ -1,4 +1,3 @@
-import { seats } from "./functions/catalog.js";
 export const api = import.meta.env?.VITE_API_URL?.replace(/\/$/, "");
 const guestKey = "vibra.session." + api;
 let clockOffset = 0;
@@ -42,8 +41,27 @@ async function request(path, body, user) {
   if (Number.isFinite(serverTime)) clockOffset = serverTime - Date.now();
   return response.json();
 }
-export const inventory = (id) =>
-  request("availability" + (id === undefined ? "" : "/" + id));
+export async function inventory(show, limit, byEvent) {
+  const compact = byEvent && limit > 2048;
+  const status = await request(
+    "availability" + (byEvent ? "/" + show : "") + (compact ? "/compact" : ""),
+  );
+  const result = new Set();
+  if (compact) {
+    const bytes = atob(status.bits);
+    for (let i = 0; i < bytes.length; i++) {
+      const value = bytes.charCodeAt(i);
+      if (!value) continue;
+      for (let bit = 0; bit < 8; bit++) {
+        const seat = i * 8 + bit;
+        if (seat < limit && value & (1 << bit)) result.add(seat);
+      }
+    }
+  } else
+    for (const row of status)
+      if (row.seat < limit && row.show === show) result.add(row.seat);
+  return result;
+}
 export const catalog = () => request("catalog");
 export const adminAccess = (user) => request("admin/access", undefined, user);
 export const historyForSession = (user) => request("orders", undefined, user);
@@ -57,22 +75,3 @@ export const importGuestOrders = (user, session, guests) => {
     user,
   );
 };
-export async function layout() {
-  const data = await request("layout");
-  // A numeração e o setor devem corresponder à versão publicada pela API.
-  if (
-    !Array.isArray(data) ||
-    data.length !== seats.length ||
-    !data.every(
-      (s, i) =>
-        s.i === i &&
-        s.id === seats[i].id &&
-        s.zone === seats[i].zone &&
-        s.r === seats[i].r &&
-        Number.isFinite(s.x) &&
-        Number.isFinite(s.y),
-    )
-  )
-    throw new Error("Planta incompatível.");
-  return data;
-}

@@ -291,7 +291,71 @@ try {
   console.log(
     "Admin, imagens, preços por setor, revisão, publicação e reservas verificados.",
   );
-  await checkPanel(origin, manager, pc);
+  const large = await save({
+    ...draft,
+    title: "Arena dos quatro lados",
+    stage: "center",
+    published: true,
+    images: { cover: jpeg.toString("base64") },
+    sectors: ["bottom", "left", "top", "right"].map((side, index) => ({
+      name: "Arquibancada " + (index + 1),
+      side,
+      rows: 100,
+      columns: 400,
+      cents: 1000 * (index + 1),
+    })),
+  });
+  assert.equal(large.status, 201);
+  const arena = await large.json();
+  assert.equal(arena.id, 4);
+  assert.equal(arena.stage, "center");
+  assert.deepEqual(
+    (await (await api("catalog")).json()).find((e) => e.id === 4),
+    arena,
+  );
+  const payload = (...ids) => ({
+    id: crypto.randomUUID(),
+    show: 4,
+    revision: arena.revision,
+    items: ids.map((seat) => ({ seat, rate: 1 })),
+  });
+  for (const seat of [-1, 160000, 1.5])
+    assert.equal((await bookShow(payload(seat))).status, 400);
+  const multi = payload(120123, 2047, 2048, 80123);
+  const saleLarge = await bookShow(multi);
+  assert.equal(saleLarge.status, 201);
+  const largeReceipt = await saleLarge.json();
+  assert.equal(largeReceipt.total, 90);
+  assert.deepEqual(await (await bookShow(multi)).json(), largeReceipt);
+  const conflict = await bookShow(payload(45, 120123));
+  assert.equal(conflict.status, 409);
+  const occupied = async () =>
+    (await (await api("availability/4")).json())
+      .map((t) => t.seat)
+      .sort((a, b) => a - b);
+  assert.deepEqual(await occupied(), [2047, 2048, 80123, 120123]);
+  const compact = await (await api("availability/4/compact")).json();
+  const bytes = Buffer.from(compact.bits, "base64");
+  assert.equal(bytes.length, Math.floor(120123 / 8) + 1);
+  for (const seat of [2047, 2048, 80123, 120123])
+    assert.ok(bytes[seat >> 3] & (1 << (seat & 7)));
+  const simultaneous = await Promise.all([
+    bookShow(payload(123456)),
+    api("orders", otherUser, payload(123456)),
+  ]);
+  assert.deepEqual(simultaneous.map((r) => r.status).sort(), [201, 409]);
+  assert.equal((await save({ ...arena, stage: "left" })).status, 409);
+  const resize = structuredClone(arena);
+  resize.sectors[0].rows--;
+  assert.equal((await save(resize)).status, 409);
+  await checkPanel(origin, manager, pc, arena);
+  assert.deepEqual(
+    await occupied(),
+    [2047, 2048, 80123, 120123, 123456, 159999],
+  );
+  console.log(
+    "Arena com 160.000 lugares, conflitos entre blocos e alteração de planta verificados.",
+  );
   console.log(
     "Login Google em dois dispositivos, isolamento, importação e saída verificados no emulador.",
   );

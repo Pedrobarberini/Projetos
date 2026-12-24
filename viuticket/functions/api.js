@@ -52,8 +52,8 @@ function validate(data, dynamic) {
   for (const t of data.items) {
     if (
       !Number.isInteger(t?.seat) ||
-      !seats[t.seat] ||
-      blocked(data.show, t.seat) ||
+      t.seat < 0 ||
+      (!dynamic && (!seats[t.seat] || blocked(data.show, t.seat))) ||
       ids.has(t.seat) ||
       ![1, 0.5].includes(t.rate)
     )
@@ -80,10 +80,12 @@ async function book(request, storage, owner, dynamic) {
   const { id, show } = input;
   // Só os números das cadeiras e a modalidade entram no cálculo.
   const items = input.items.map(({ seat, rate }) => ({ seat, rate }));
-  const cents = items.reduce(
-    (sum, t) => sum + prices[seats[t.seat].zone] * 100 * t.rate,
-    0,
-  );
+  const cents = dynamic
+    ? undefined
+    : items.reduce(
+        (sum, t) => sum + prices[seats[t.seat].zone] * 100 * t.rate,
+        0,
+      );
   const now = Date.now(),
     expires = now + holdMinutes * 60000;
 
@@ -105,8 +107,9 @@ async function route(request, storage, verifyGoogle) {
     if (pathname === "/api/catalog") return storage("catalog");
     const art = pathname.match(/^\/api\/art\/(\d{1,2})\/(cover|banner)$/);
     if (art) return storage("art", { id: Number(art[1]), kind: art[2] });
-    const map = pathname.match(/^\/api\/availability\/(\d{1,2})$/);
-    if (map) return storage("availability", { id: Number(map[1]) });
+    const map = pathname.match(/^\/api\/availability\/(\d{1,2})(\/compact)?$/);
+    if (map)
+      return storage("availability", { id: Number(map[1]), compact: !!map[2] });
   }
   if (verifyGoogle && pathname.startsWith("/api/admin/")) {
     const identity = await account(request, verifyGoogle);

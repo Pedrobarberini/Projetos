@@ -12,6 +12,7 @@
     },
     { "collectionGroup": "program", "fieldPath": "events", "indexes": [] },
     { "collectionGroup": "art", "fieldPath": "jpeg", "indexes": [] },
+    { "collectionGroup": "blocks", "fieldPath": "holds", "indexes": [] },
     {
       "collectionGroup": "events",
       "fieldPath": "holds",

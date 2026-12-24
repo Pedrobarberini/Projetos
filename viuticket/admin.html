@@ -148,17 +148,60 @@
         </p>
         <div class="fields" id="art"></div>
         <div class="bar">
-          <h3>Setores e preços</h3>
+          <h3>Mapa, setores e preços</h3>
           <button type="button" id="add">
             <i data-lucide="plus"></i>Setor
           </button>
         </div>
         <p>
-          12 fileiras com 20 lugares cada. Escolha onde termina cada setor. A
-          meia-entrada corresponde a 50% da inteira.
+          Defina as fileiras e a quantidade de cadeiras por fileira. O primeiro
+          setor é o mais próximo do palco em cada lado.
         </p>
+        <div class="fields stage-fields">
+          <label
+            >Posição do palco
+            <select id="stagePosition">
+              <option value="top">Em cima</option>
+              <option value="right">À direita</option>
+              <option value="bottom">Embaixo</option>
+              <option value="left">À esquerda</option>
+              <option value="center">No centro · arena</option>
+            </select>
+          </label>
+          <label id="offsetField"
+            ><span>Deslocamento · <output id="offsetLabel"></output></span>
+            <input
+              type="range"
+              min="-100"
+              max="100"
+              value="0"
+              step="1"
+              id="stageOffset"
+            />
+          </label>
+          <p id="arenaNote" hidden>
+            Escolha em qual lado do palco fica cada setor. Você pode colocar
+            vários no mesmo lado.
+          </p>
+        </div>
+        <div class="plan-preview">
+          <div class="bar">
+            <b>Prévia da planta</b><strong id="capacity" role="status"></strong>
+          </div>
+          <div
+            id="planDrawing"
+            role="img"
+            aria-label="Distribuição das cadeiras e palco"
+          ></div>
+          <div id="planLegend"></div>
+        </div>
         <div id="zones"></div>
-        <div id="strip" aria-label="Distribuição das fileiras"></div>
+        <p>
+          Até 1.000 fileiras e 1.000 cadeiras por fileira por setor, com até
+          250.000 lugares por evento. A meia-entrada é calculada
+          automaticamente. Mudanças na planta só podem ser salvas quando não
+          houver reservas ativas.
+        </p>
         <div class="savebar">
           <p id="feedback" role="alert"></p>
           <div class="bar">

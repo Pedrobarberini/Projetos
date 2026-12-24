@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { holdMinutes, seats, shows } from "./catalog.js";
+import { holdMinutes, seats, shows, blocked } from "./catalog.js";
+import { sameLayout, capacity, maxCapacity } from "./layout.js";
 import {
   initial,
   eventTime,
@@ -63,13 +64,22 @@ async function importOrders({ owner, guest, ids }) {
   });
 }
 
+// O primeiro bloco mantém o endereço das ocupações criadas antes do editor.
+const blockOf = (seat) => Math.floor(seat / 2048);
+async function occupancy(show, tx) {
+  const first = db.doc("events/" + show),
+    rest = first.collection("blocks");
+  const [base, others] = await Promise.all(
+    tx ? [tx.get(first), tx.get(rest)] : [first.get(), rest.get()],
+  );
+  return [base, ...others.docs];
+}
 async function reserve({ id, owner, show, items, revision }) {
   const order = orders(owner).doc(id);
   const event = db.doc("events/" + show);
-  // Um documento por apresentação, com até 240 prazos, sem dados da sessão.
-  // A confirmação do pedido e a ocupação de todas as cadeiras são atômicas.
+  // A confirmação e todos os blocos afetados fazem parte da mesma transação.
   return db.runTransaction(async (tx) => {
-    const [previous, current, listing] = await tx.getAll(order, event, program);
+    const [previous, listing] = await tx.getAll(order, program);
     if (previous.exists) {
       const saved = previous.data();
       const same =
@@ -92,16 +102,38 @@ async function reserve({ id, owner, show, items, revision }) {
         },
         412,
       );
+    const limit = capacity(details);
+    if (
+      items.some(
+        (t) =>
+          t.seat >= limit ||
+          (details.demoBlocked !== false && blocked(show, t.seat)),
+      )
+    )
+      return json({ message: "Cadeira fora da planta ou bloqueada." }, 400);
+    const keys = [...new Set(items.map((t) => blockOf(t.seat)))].sort(
+      (a, b) => a - b,
+    );
+    const docs = await tx.getAll(
+      ...keys.map((key) =>
+        key === 0 ? event : event.collection("blocks").doc(String(key)),
+      ),
+    );
     const cents = items.reduce(
       (sum, t) => sum + ticketCents(details, t.seat, t.rate),
       0,
     );
-    const holds = current.get("holds") ?? {};
-    if (items.some(({ seat }) => holds[seat] > createdAt)) return conflict();
-    for (const [seat, until] of Object.entries(holds)) {
-      if (until <= createdAt) delete holds[seat];
+    const blocks = docs.map((doc) => doc.get("holds") ?? {});
+    for (const { seat } of items) {
+      const holds = blocks[keys.indexOf(blockOf(seat))];
+      if (holds[seat] > createdAt) return conflict();
+      holds[seat] = createdAt + holdMinutes * 60000;
     }
-    for (const { seat } of items) holds[seat] = createdAt + holdMinutes * 60000;
+    blocks.forEach((holds, index) => {
+      for (const [seat, until] of Object.entries(holds))
+        if (until <= createdAt) delete holds[seat];
+      tx.set(docs[index].ref, { holds });
+    });
     const data = {
       id,
       show,
@@ -110,7 +142,6 @@ async function reserve({ id, owner, show, items, revision }) {
       createdAt,
       event: snapshot(details),
     };
-    tx.set(event, { holds });
     tx.create(order, data);
     return json(receipt(data), 201);
   });
@@ -153,6 +184,24 @@ async function save(input) {
         { message: "O evento foi alterado em outra aba. Reabra o cadastro." },
         409,
       );
+    const resized = old && !sameLayout(old, details);
+    if (resized) {
+      const blocks = await occupancy(id, tx);
+      if (
+        blocks.some((doc) =>
+          Object.values(doc.get("holds") ?? {}).some(
+            (expiry) => expiry > Date.now(),
+          ),
+        )
+      )
+        return json(
+          {
+            message:
+              "Ainda há reservas ativas neste mapa. Aguarde o fim dos prazos antes de alterar a planta.",
+          },
+          409,
+        );
+    }
     const slug =
       old?.slug ||
       (details.title
@@ -165,6 +214,8 @@ async function save(input) {
         id;
     const event = {
       ...details,
+      demoBlocked:
+        !resized && !!old && (old.demoBlocked ?? id < initial.length),
       id,
       slug,
       revision: (old?.revision ?? 0) + 1,
@@ -230,15 +281,31 @@ export async function runFirestore(operation, data) {
         },
       );
     case "availability": {
-      const docs = data
-        ? [await db.doc("events/" + data.id).get()]
-        : await db.getAll(...events);
+      const docs = data ? await occupancy(data.id) : await db.getAll(...events);
       const now = Date.now();
+      if (data?.compact) {
+        // Um bit por cadeira nas arenas grandes. Omita os bytes vazios do fim.
+        const bits = Buffer.alloc(Math.ceil(maxCapacity / 8));
+        let end = 0;
+        for (const doc of docs) {
+          const holds = doc.get("holds") ?? {};
+          for (const seat in holds) {
+            if (holds[seat] <= now) continue;
+            const byte = Number(seat) >> 3;
+            bits[byte] |= 1 << (Number(seat) & 7);
+            end = Math.max(end, byte + 1);
+          }
+        }
+        return json({ bits: bits.toString("base64", 0, end) });
+      }
       return json(
         docs.flatMap((doc) =>
           Object.entries(doc.get("holds") ?? {})
             .filter(([, until]) => until > now)
-            .map(([seat]) => ({ show: Number(doc.id), seat: Number(seat) })),
+            .map(([seat]) => ({
+              show: data?.id ?? Number(doc.id),
+              seat: Number(seat),
+            })),
         ),
       );
     }

@@ -1,9 +1,10 @@
-import { seats, holdMinutes } from "./functions/catalog.js";
+import { holdMinutes } from "./functions/catalog.js";
+import { seatName } from "./functions/layout.js";
 import { initial, ticketCents, zoneFor } from "./functions/program.js";
 import { money, html, schedule, program, defaultCover } from "./display.js";
 import { serverNow } from "./client.js";
 const eventOf = (o) => o.event ?? initial[o.show];
-const seatNames = (o) => o.ids.map((i) => seats[i].id).join(", ");
+const seatNames = (o) => o.ids.map((i) => seatName(eventOf(o), i)).join(", ");
 
 // A planta tem corredores entre os blocos. Não junte lugares separados por um deles.
 export function suggestSeats(layout, zone, count, unavailable) {
@@ -11,20 +12,17 @@ export function suggestSeats(layout, zone, count, unavailable) {
     distance = Infinity;
   for (const first of layout) {
     if (first.zone !== zone) continue;
-    const group = layout.slice(first.i, first.i + count);
-    if (
-      group.length !== count ||
-      group.some(
-        (s, j) =>
-          s.r !== first.r || s.x - first.x > j + 0.01 || unavailable(s.i),
-      )
-    )
+    const last = layout[first.i + count - 1];
+    if (!last || last.r !== first.r || last.x - first.x > count - 1 + 0.01)
       continue;
-    const center = Math.abs((first.x + group.at(-1).x) / 2);
-    if (center < distance) {
-      best = group.map((s) => s.i);
-      distance = center;
-    }
+    const center = Math.abs((first.x + last.x) / 2);
+    if (center >= distance) continue;
+    let i = first.i;
+    while (i <= last.i && !unavailable(i)) i++;
+    if (i <= last.i) continue;
+    best = Array.from({ length: count }, (_, j) => first.i + j);
+    distance = center;
+    if (!distance) break;
   }
   return best;
 }
@@ -44,7 +42,7 @@ export function review(o, cart) {
   return `<div class="pass">${eventHeading(o)}
     ${o.ids
       .map((i) => {
-        const { id } = seats[i];
+        const id = seatName(eventOf(o), i);
         const event = eventOf(o);
         const zone = zoneFor(event, i);
         const rate = cart.get(i);
@@ -78,7 +76,7 @@ export function proof(o) {
   const lines = event.sectors.map(({ name }, zone) => {
     const ids = o.ids.filter((i) => zoneFor(event, i) === zone);
     return ids.length
-      ? `<div class="row pass-seat"><b>${html(name)}</b><strong>${seatNames({ ids })}</strong></div>`
+      ? `<div class="row pass-seat"><b>${html(name)}</b><strong>${seatNames({ ids, event })}</strong></div>`
       : "";
   });
   return `<div class="pass proof">${eventHeading(o)}${status(o)}
