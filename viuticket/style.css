@@ -336,7 +336,7 @@ h2 {
 }
 #locate {
   display: flex;
-  flex: 1 1 108px;
+  flex: 1 1 150px;
   align-items: center;
   padding-right: 0;
 }
@@ -344,6 +344,9 @@ h2 {
   flex: 1;
   min-width: 0;
   width: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: text;
   font: inherit;
   background: none;
   border: 0;
@@ -367,8 +370,12 @@ h2 {
 .seat {
   cursor: pointer;
 }
+/* O contorno padrão do navegador cresce junto com o zoom do SVG. */
+.seat:focus {
+  outline: none;
+}
 .seat:hover,
-.seat:focus-visible {
+.seat:focus {
   stroke: var(--text);
   stroke-width: 0.08;
 }
@@ -1064,6 +1071,14 @@ dialog h2 {
 }
 
 @media (max-width: 440px) {
+  #seatBar > div {
+    flex-basis: 100%;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 8px;
+  }
   #profile.sign-in {
     padding: 0 10px;
     font-size: 12px;
