@@ -1,8 +1,78 @@
 import { suggestSeats } from "./recommendations.js";
 import { maxSeats } from "./functions/catalog.js";
 import { html, money } from "./display.js";
+import { minHeight, maxHeight, validHeight } from "./functions/height.js";
+import { parseHeight } from "./viewer.js";
+import { seatedEye } from "./audience.js";
 
 const $ = (selector) => document.querySelector(selector);
+
+function groupEditor(settings, profile, changed) {
+  const block = $("#groupEditor"),
+    fields = $("#members");
+  const draft = (settings.members ??= []);
+  const label = (i) => (i === 0 ? "Você" : "Pessoa " + (i + 1));
+  function resize(count) {
+    block.hidden = count === 1;
+    $("#suggestHeight").hidden = !block.hidden;
+    fields.replaceChildren();
+    if (block.hidden) return;
+    block.open = true;
+    for (let i = 0; i < count; i++) {
+      const row = document.createElement("div");
+      row.className = "member-fields";
+      row.innerHTML = `<b>${i + 1}</b>
+        <input aria-label="Nome da pessoa ${i + 1}" placeholder="${label(i)}" maxlength="28" autocomplete="off">
+        <input aria-label="Altura da pessoa ${i + 1}" aria-describedby="groupHelp groupError" placeholder="Padrão" inputmode="decimal" maxlength="8" autocomplete="off">`;
+      const member = (draft[i] ??= {});
+      const [name, height] = row.querySelectorAll("input");
+      name.value = member.name ?? "";
+      height.value = member.height ?? "";
+      name.oninput = () => {
+        member.name = name.value;
+        changed(false);
+      };
+      height.oninput = () => {
+        member.height = height.value;
+        changed(true);
+      };
+      fields.appendChild(row);
+    }
+  }
+  function read() {
+    const members = [];
+    let error = "";
+    for (const [i, row] of Array.from(fields.children).entries()) {
+      const [name, height] = row.querySelectorAll("input");
+      if (draft[i].height == null)
+        height.value = i === 0 ? (profile.height() ?? "") : "";
+      const cm = height.value.trim() ? parseHeight(height.value) : null;
+      const invalid = cm !== null && !validHeight(cm);
+      height.setAttribute("aria-invalid", String(invalid));
+      if (invalid && !error)
+        error = `Pessoa ${i + 1} · Informe uma altura de ${minHeight} a ${maxHeight} cm.`;
+      members.push({
+        name: name.value.trim() || label(i),
+        eye: seatedEye(cm),
+        cm,
+      });
+    }
+    $("#groupError").textContent = error;
+    if (error) {
+      block.open = true;
+      return null;
+    }
+    const names = members.map((m) => m.name.toLocaleLowerCase("pt-BR"));
+    members.forEach((person, i) => {
+      if (names.indexOf(names[i]) !== names.lastIndexOf(names[i]))
+        person.name += " (" + (i + 1) + ")";
+      person.height = person.cm ? person.cm + " cm" : "Altura padrão";
+      person.label = person.name + " · " + person.height;
+    });
+    return members;
+  }
+  return { resize, read };
+}
 
 function reason(items, seats, round) {
   const risks = items.filter((s) => s.severity);
@@ -65,6 +135,13 @@ export function suggestionPanel({
         <label>Setor<select id="zone"><option value="-1">Todos os setores</option>${sectors.map((name, i) => `<option value="${i}">${name} · ${money(prices[i])}</option>`).join("")}</select></label>
         <label>Quantidade<select id="quantity">${Array.from({ length: maxSeats }, (_, i) => `<option>${i + 1}</option>`).join("")}</select></label>
       </div>
+      <details id="groupEditor" hidden>
+        <summary>Alturas do grupo</summary>
+        <small id="groupHelp">Digite 165 ou 1,65 para indicar a altura. Em branco, usamos a altura padrão. Os dados do grupo ficam só nesta página.</small>
+        <div class="member-fields member-head" aria-hidden="true"><b></b>Nome (opcional)<b>Altura</b></div>
+        <div id="members"></div>
+        <small id="groupError" role="alert"></small>
+      </details>
       <div class="suggest-prefs">
         <details id="suggestHeight"><summary id="heightSummary"></summary><div></div></details>
         <label><input type="checkbox" id="fullAudience">Simular lotação máxima</label>
@@ -73,10 +150,8 @@ export function suggestionPanel({
       <p role="status" id="bestMessage"></p>
       <div id="suggestion" role="radiogroup" aria-label="Sugestões por visibilidade"></div>
       <div id="suggestActions" hidden>
-        <div id="checkView">
-          <select id="previewFrom" aria-label="Cadeira para conferir em 3D"></select>
-          <button id="previewSuggestion">Ver palco em 3D</button>
-        </div>
+        <div id="seating" hidden><h3>Quem senta onde</h3><div id="assignments" aria-live="polite"></div></div>
+        <button id="previewSuggestion">Ver palco em 3D</button>
         ${cart.size ? "<small>Ao aceitar, você substitui a seleção atual.</small>" : ""}
         <button class="cta" id="acceptSuggestion">Selecionar no mapa</button>
       </div>
@@ -91,7 +166,7 @@ export function suggestionPanel({
     actions = $("#suggestActions"),
     accept = $("#acceptSuggestion"),
     see = $("#previewSuggestion"),
-    from = $("#previewFrom"),
+    assignments = $("#assignments"),
     message = $("#bestMessage"),
     height = $("#suggestHeight");
   zone.value = String(settings.zone);
@@ -101,23 +176,50 @@ export function suggestionPanel({
   let generation = 0,
     loading = true,
     results = [],
+    members = [],
+    timer,
     chosen,
     stock;
   const open = () => panel.isConnected && dialog.open;
+  const editor = groupEditor(settings, profile, (geometryChanged) => {
+    if (geometryChanged) settings.preferred = null;
+    if (!geometryChanged && chosen && !accept.disabled) {
+      members = editor.read();
+      showAssignment();
+      return;
+    }
+    generation++;
+    disable();
+    clearTimeout(timer);
+    message.textContent = "";
+    if (editor.read()) timer = setTimeout(rank, 220);
+  });
+  editor.resize(settings.count);
+  function showAssignment() {
+    const group = chosen.items.length > 1;
+    see.hidden = group;
+    $("#seating").hidden = !group;
+    if (!group) return;
+    assignments.innerHTML = chosen.items
+      .map((s) => {
+        const person = members[s.member];
+        const code = seats[s.i].id;
+        return `<button type="button" data-preview="${s.i}" aria-label="Ver palco em 3D de ${html(person.label)} na cadeira ${code}">
+        <b>${code}</b><div><strong>${html(person.name)}</strong>
+        <small>${person.height}</small>
+        ${s.severity ? `<small class="rec-risk">${html(reason([s], seats, plan.round))}</small>` : ""}</div>
+        <span>Ver 3D</span></button>`;
+      })
+      .join("");
+  }
   function choose(index) {
     chosen = results[index];
-    from.hidden = chosen.items.length === 1;
-    from.innerHTML = chosen.items
-      .map(
-        (s) =>
-          `<option value="${s.i}">Cadeira ${seats[s.i].id}${s.severity ? " ⚠" : ""}</option>`,
-      )
-      .join("");
-    from.value = String(
-      chosen.items.reduce((a, b) => (a.severity >= b.severity ? a : b)).i,
-    );
+    showAssignment();
   }
-  list.onchange = (e) => choose(Number(e.target.value));
+  list.onchange = (e) => {
+    choose(Number(e.target.value));
+    settings.preferred = chosen.items[0].i;
+  };
   function disable() {
     chosen = null;
     accept.disabled = see.disabled = actions.hidden = true;
@@ -125,6 +227,7 @@ export function suggestionPanel({
   }
   async function rank(notice = "") {
     if (!open()) return;
+    clearTimeout(timer);
     const current = ++generation;
     const cancelled = () => current !== generation || !open();
     disable();
@@ -136,8 +239,12 @@ export function suggestionPanel({
       (full.checked
         ? "Público simulado com lotação máxima."
         : "Público simulado nos lugares ocupados.") +
-      (settings.count > 1 ? " Usamos a mesma altura para o grupo." : "") +
       (seats.length > 1000 ? " A simulação considera o público próximo." : "");
+    members = editor.read();
+    if (!members) {
+      message.textContent = "";
+      return;
+    }
     message.textContent = "Conferindo disponibilidade e visibilidade…";
     if (loading || profile.loading()) return;
     stock = availability();
@@ -157,6 +264,7 @@ export function suggestionPanel({
       seats,
       legacySeats,
       eye: profile.eye(),
+      eyes: members.length ? members.map((m) => m.eye) : null,
       unavailable,
       cancelled,
       progress,
@@ -181,6 +289,10 @@ export function suggestionPanel({
     ]
       .filter(Boolean)
       .join(" ");
+    const preferred = Math.max(
+      0,
+      results.findIndex((g) => g.items[0].i === settings.preferred),
+    );
     list.innerHTML = results
       .map(({ items, zone }, k) => {
         const ids = items.map((s) => seats[s.i].id).join(", ");
@@ -198,40 +310,57 @@ export function suggestionPanel({
           ((items.length - halves) * cents + halves * Math.round(cents / 2)) /
           100;
         return `<label class="recommendation">
-        <input type="radio" name="recommended" value="${k}" ${k === 0 ? "checked" : ""}>
+        <input type="radio" name="recommended" value="${k}" ${k === preferred ? "checked" : ""}>
         <div><div class="rec-title"><strong>${ids}</strong><b>${money(total)}</b></div>
         <small>${sectors[zone]} · ${types}</small>
         <small class="${items.some((s) => s.severity) ? "rec-risk" : "rec-clear"}">${html(reason(items, seats, plan.round))}</small></div>
       </label>`;
       })
       .join("");
-    choose(0);
+    choose(preferred);
     accept.disabled = see.disabled = actions.hidden = false;
   }
-  async function apply(onlyPreview) {
+  async function apply(seat) {
     if (!chosen || accept.disabled || profile.loading()) return;
     const current = ++generation,
-      group = chosen,
-      seat = Number(from.value);
+      group = chosen;
     accept.disabled = see.disabled = true;
-    list.querySelectorAll("input").forEach((el) => (el.disabled = true));
-    from.disabled = true;
-    try {
-      await refresh();
-    } finally {
-      from.disabled = false;
-    }
+    panel
+      .querySelectorAll("#suggestion input, #assignments button")
+      .forEach((el) => (el.disabled = true));
+    await refresh();
     if (!open() || current !== generation) return;
     if (stock !== availability() || group.items.some((s) => unavailable(s.i))) {
+      settings.preferred = null;
       return rank("A ocupação mudou. Confira as novas sugestões.");
     }
+    const people = new Map();
+    settings.preferred = group.items[0].i;
+    if (members.length)
+      for (const s of group.items) people.set(s.i, members[s.member]);
     dialog.close();
-    if (onlyPreview) preview(seat);
-    else select(group.items.map((s) => s.i));
+    if (seat != null) preview(seat, people);
+    else
+      select(
+        group.items.map((s) => s.i),
+        people,
+      );
   }
-  zone.onchange = quantity.onchange = full.onchange = () => rank();
-  accept.onclick = () => apply(false);
-  see.onclick = () => apply(true);
+  quantity.onchange = () => {
+    editor.resize(Number(quantity.value));
+    settings.preferred = null;
+    rank();
+  };
+  zone.onchange = full.onchange = () => {
+    settings.preferred = null;
+    rank();
+  };
+  accept.onclick = () => apply();
+  see.onclick = () => apply(chosen.items[0].i);
+  assignments.onclick = (e) => {
+    const button = e.target.closest("button[data-preview]");
+    if (button) apply(Number(button.dataset.preview));
+  };
   rank();
   refresh().then(() => {
     loading = false;

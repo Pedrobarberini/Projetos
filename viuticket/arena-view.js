@@ -377,8 +377,9 @@ export function createArenaView(plan) {
       : Math.min(2, window.devicePixelRatio || 1, 1600 / canvas.clientWidth);
     const w = (canvas.width = Math.round(canvas.clientWidth * ratio));
     const h = (canvas.height = Math.round(canvas.clientHeight * ratio));
+    const eye = prefs.eyeAt?.(focus) ?? prefs.eye;
     const view = projection(
-      arenaCamera(plan, seats[focus], w / h, overview, turn, tilt, prefs.eye),
+      arenaCamera(plan, seats[focus], w / h, overview, turn, tilt, eye),
     );
     let detail = details.get(focus);
     if (overview) {
@@ -391,7 +392,7 @@ export function createArenaView(plan) {
         focus,
         unavailable,
         prefs.mode,
-        prefs.eye,
+        eye,
       );
       detail = {
         impact,

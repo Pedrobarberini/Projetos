@@ -177,14 +177,14 @@ export function indexAudience(plan, seats, eye) {
     : plan
       ? Math.max(plan.stageW, plan.stageH)
       : stageWidth;
-  function impact(i) {
+  function impact(i, viewerEye = eye) {
     if (!cells.size) return "empty";
     const seat = seats[i],
       x = seat.mx ?? seat.x,
       z = seat.my ?? seat.z;
     const dx = aim.x - x,
       dz = aim.z - z,
-      y = seat.y + eye;
+      y = seat.y + viewerEye;
     const distance = Math.hypot(dx, dz),
       minDistance = distance - radius;
     const people = [];

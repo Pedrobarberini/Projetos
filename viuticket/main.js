@@ -155,6 +155,8 @@ let seats = demoSeats,
   pending = false;
 let show = 0,
   cart = new Map(),
+  assigned = new Map(),
+  previewGroup = new Map(),
   historyList = api ? [] : readLocalOrders(),
   view = false,
   focus = 109,
@@ -171,8 +173,20 @@ const unavailable = (i) =>
   (api
     ? occupied.has(i)
     : historyList.some((o) => o.show === show && o.ids.includes(i)));
+const receiptGroups = new Map();
+const memberAt = (i) => previewGroup.get(i) ?? assigned.get(i);
+const eyeAt = (i) => memberAt(i)?.eye ?? profileView.eye();
+function forgetGroup() {
+  suggestionSettings = undefined;
+  assigned.clear();
+  previewGroup.clear();
+}
 function cleanCart() {
-  for (let i of cart.keys()) if (unavailable(i)) cart.delete(i);
+  for (let i of cart.keys())
+    if (unavailable(i)) {
+      cart.delete(i);
+      assigned.delete(i);
+    }
   // Se alguém ocupar o lugar em exibição, avise sem trocar a câmera por outra.
   if (view && !overview && seats[focus]) return;
   if (!seats[focus] || unavailable(focus)) {
@@ -188,7 +202,8 @@ const profileView = viewer(() => {
   updateSuggestions?.();
 });
 function sightNote(i, markup = false) {
-  const text = warnings[visibility(plan, seats[i])];
+  const text =
+    warnings[visibility(plan, seats[i], undefined, assigned.get(i)?.eye)];
   if (!text) return "";
   return markup
     ? `<small class="sight-note" role="status">⚠ ${text} · estimativa</small>`
@@ -207,7 +222,11 @@ function showSeatBar() {
   $("#seatBar").hidden = view || i == null;
   if (view || i == null) return;
   const s = seats[i];
-  $("#seatName").textContent = s.id + " · " + currentEvent.sectors[s.zone].name;
+  $("#seatName").textContent =
+    s.id +
+    " · " +
+    currentEvent.sectors[s.zone].name +
+    (assigned.has(i) ? " · " + assigned.get(i).name : "");
   $("#seatInfo").textContent =
     (cart.has(i)
       ? "No pedido · " + money(cost(i))
@@ -217,6 +236,8 @@ function updateScene(remaining) {
   const s = seats[focus],
     inCart = cart.has(focus);
   const compare = inCart && cart.size > 1;
+  const member = memberAt(focus);
+  const comparingGroup = previewGroup.has(focus);
   sceneCanvas.setAttribute(
     "aria-label",
     overview ? "Vista geral do auditório" : "Vista da cadeira " + s.id,
@@ -232,29 +253,41 @@ function updateScene(remaining) {
       ? "Toque para aproximar no mapa 2D ou arraste para girar."
       : "Toque para selecionar ou arraste para girar."
     : "Vista estimada. Arraste para olhar ao redor. " +
-      (compare
-        ? "Use as setas para comparar os lugares do pedido."
-        : "Use as setas para ver outros lugares livres.");
+      (comparingGroup
+        ? "Use as setas para comparar as vistas do grupo."
+        : compare
+          ? "Use as setas para comparar os lugares do pedido."
+          : "Use as setas para ver outros lugares livres.");
   $("#simulation").hidden = overview;
-  $("#heightLabel").textContent = profileView.label();
+  $("#viewMember").textContent = member
+    ? member.name + " · Cadeira " + s.id
+    : "";
+  $("#heightLabel").textContent = member?.height ?? profileView.label();
+  $("#editHeight").title = member
+    ? "Ajustar alturas do grupo"
+    : "Ajustar minha altura";
   $("#editHeight").disabled = authLoading;
   const warning =
-    !overview && warnings[visibility(plan, s, undefined, profileView.eye())];
+    !overview && warnings[visibility(plan, s, undefined, eyeAt(focus))];
   $("#viewWarning").hidden = !warning;
   $("#viewWarning").textContent = warning
     ? "⚠ " + warning + " · estimativa da planta"
     : "";
   $("#seatActions").hidden = overview;
   const choose = $("#chooseSeat");
-  choose.disabled = !ready || pending || taken;
-  choose.textContent = !ready
-    ? "Consultando lugares…"
-    : taken
-      ? "Indisponível"
-      : inCart
-        ? "Remover " + s.id + " do pedido"
-        : "Selecionar " + s.id + " · " + money(prices[s.zone]);
-  choose.classList.toggle("in-cart", inCart);
+  choose.disabled = !ready || pending || (comparingGroup ? !remaining : taken);
+  choose.textContent = comparingGroup
+    ? taken
+      ? "Lugar ocupado · Rever sugestões"
+      : "Voltar às sugestões do grupo"
+    : !ready
+      ? "Consultando lugares…"
+      : taken
+        ? "Indisponível"
+        : inCart
+          ? "Remover " + s.id + " do pedido"
+          : "Selecionar " + s.id + " · " + money(prices[s.zone]);
+  choose.classList.toggle("in-cart", inCart && !comparingGroup);
 }
 function render() {
   if ($("#booking").hidden) return;
@@ -321,7 +354,7 @@ function render() {
     ([...cart.keys()]
       .map(
         (i) =>
-          `<div class="item"><div class="row"><span><b class="dot" style="background:${colors[seats[i].zone]}"></b><strong>${labels[seats[i].zone]} · ${seats[i].id}</strong></span><button aria-label="Remover ${seats[i].id}" data-remove="${i}">${icon("trash-2")}</button></div>${sightNote(i, true)}<button class="seat-view" data-view="${i}" aria-label="Ver palco em 3D da cadeira ${seats[i].id}">${icon("eye")} Ver palco em 3D</button><div class="row"><select aria-label="Tipo ${seats[i].id}" data-price="${i}"><option value="1">Inteira</option><option value=".5" ${cart.get(i) == 0.5 ? "selected" : ""}>Meia-entrada</option></select><strong>${money(cost(i))}</strong></div></div>`,
+          `<div class="item"><div class="row"><span><b class="dot" style="background:${colors[seats[i].zone]}"></b><strong>${labels[seats[i].zone]} · ${seats[i].id}</strong></span><button aria-label="Remover ${seats[i].id}" data-remove="${i}">${icon("trash-2")}</button></div>${assigned.has(i) ? `<small class="assigned-member">${html(assigned.get(i).label)}</small>` : ""}${sightNote(i, true)}<button class="seat-view" data-view="${i}" aria-label="Ver palco em 3D da cadeira ${seats[i].id}">${icon("eye")} Ver palco em 3D</button><div class="row"><select aria-label="Tipo ${seats[i].id}" data-price="${i}"><option value="1">Inteira</option><option value=".5" ${cart.get(i) == 0.5 ? "selected" : ""}>Meia-entrada</option></select><strong>${money(cost(i))}</strong></div></div>`,
       )
       .join("") ||
       "<p>Selecione uma cadeira no mapa ou busque o código para ver o palco em 3D antes de reservar.</p>") +
@@ -344,6 +377,7 @@ function toggle(i) {
     );
   if (cart.has(i)) {
     cart.delete(i);
+    assigned.delete(i);
     if (!view || overview) {
       if (focus === i) focus = selectedSeat() ?? i;
       if (target === i) target = selectedSeat();
@@ -377,6 +411,7 @@ $("aside").onchange = (e) => {
 };
 $("#flat").onclick = () => {
   if (!view) return;
+  previewGroup.clear();
   const locate = !overview;
   view = false;
   if (locate) {
@@ -393,8 +428,9 @@ function setView(general) {
   angle = tilt = 0;
   render();
 }
-function seeStage(i) {
+function seeStage(i, group = new Map()) {
   if (i == null || unavailable(i)) return;
+  previewGroup = group;
   focus = i;
   setView(false);
   sceneCanvas.focus({ preventScroll: true });
@@ -407,15 +443,20 @@ $("#depth").onclick = () => {
   if (i == null) setView(true);
   else seeStage(i);
 };
-$("#overall").onclick = () => setView(true);
+$("#overall").onclick = () => {
+  previewGroup.clear();
+  setView(true);
+};
 $("#fromSeat").onclick = () => setView(false);
 $("#editHeight").onclick = () => {
+  if (memberAt(focus)) return $("#suggest").click();
   modal("Ajustar vista 3D", "");
   profileView.attach($("#body"), true);
   $("#heightCm").focus();
 };
 $("#audienceMode").onchange = () => updateVenue();
-$("#chooseSeat").onclick = () => toggle(focus);
+$("#chooseSeat").onclick = () =>
+  previewGroup.has(focus) ? $("#suggest").click() : toggle(focus);
 $("#backToMap").onclick = () => {
   $("#flat").click();
   const seat = $('#plot [data-i="' + focus + '"]') ?? $("#flat");
@@ -424,7 +465,10 @@ $("#backToMap").onclick = () => {
 };
 for (const dir of [-1, 1]) {
   $(dir < 0 ? "#prev" : "#next").onclick = () => {
-    if (cart.size > 1 && cart.has(focus)) {
+    if (previewGroup.has(focus)) {
+      const group = [...previewGroup.keys()];
+      focus = group[(group.indexOf(focus) + dir + group.length) % group.length];
+    } else if (cart.size > 1 && cart.has(focus)) {
       const a = [...cart.keys()];
       focus = a[(a.indexOf(focus) + dir + a.length) % a.length];
     } else {
@@ -687,12 +731,14 @@ $("#suggest").onclick = () => {
       refreshing = null;
       await refresh();
     },
-    preview(i) {
+    preview(i, people) {
       useMode();
-      seeStage(i);
+      seeStage(i, people);
     },
-    select(ids) {
+    select(ids, people) {
       useMode();
+      previewGroup.clear();
+      assigned = people;
       cart = new Map(ids.map((i) => [i, cart.get(i) ?? 1]));
       focus = ids[0];
       view = false;
@@ -707,10 +753,14 @@ $("#suggest").onclick = () => {
 $("#help").onclick = () =>
   modal(
     "Como escolher",
-    "<p>Toque nas cadeiras coloridas para selecionar ou remover. Escolha um setor ou busque um código, como AA15. Use + e arraste o mapa para explorar.</p><p>Toque em “Ver palco em 3D” no mapa ou no pedido. Arraste para olhar ao redor e use as setas para comparar os lugares. Centralizar devolve a vista ao palco.</p><p>Ajuste sua altura no perfil ou na vista da cadeira. A ocupação atual mostra pessoas simuladas nos lugares indisponíveis. Escolha “Lotação máxima” ou “Sem público” para comparar.</p><p>A vista é uma estimativa da planta. Só a confirmação do pedido reserva os lugares. A meia-entrada custa 50% do valor.</p>",
+    "<p>Toque nas cadeiras coloridas para selecionar ou remover. Escolha um setor ou busque um código, como AA15. Use + e arraste o mapa para explorar.</p><p>Para sentar em grupo, abra “Sugerir lugares” e escolha de 2 a 10 pessoas. Informe a altura de cada uma e confira “Quem senta onde”. Use “Ver 3D” para comparar as vistas antes de selecionar o grupo.</p><p>Toque em “Ver palco em 3D” no mapa ou no pedido. Arraste para olhar ao redor e use as setas para comparar os lugares. Centralizar devolve a vista ao palco.</p><p>Ajuste sua altura no perfil ou na vista da cadeira. A ocupação atual mostra pessoas simuladas nos lugares indisponíveis. Escolha “Lotação máxima” ou “Sem público” para comparar.</p><p>A vista é uma estimativa da planta. Só a confirmação do pedido reserva os lugares. A meia-entrada custa 50% do valor.</p>",
   );
 function updateUser(next) {
   if (next?.uid !== user?.uid) {
+    if (user || !switching) {
+      forgetGroup();
+      receiptGroups.clear();
+    }
     historyList = [];
     if (!switching) {
       if ($("dialog").open) $("dialog").close();
@@ -842,7 +892,10 @@ $("#profile").onclick = profilePanel;
 function receiptPanel(o, confirmed = false, saved = true) {
   modal(
     confirmed ? "Reserva confirmada" : "Comprovante de reserva",
-    proof(o) +
+    proof(o, receiptGroups.get(o.id ?? o)) +
+      (receiptGroups.has(o.id ?? o)
+        ? "<p>Os nomes ficam só nesta página. Imprima o comprovante para guardar a distribuição do grupo.</p>"
+        : "") +
       (confirmed
         ? `<p>${!saved ? "Disponível apenas nesta página." : user ? "Salva na sua conta em Meus ingressos." : "Salva em Meus ingressos neste navegador."}</p>`
         : "") +
@@ -973,7 +1026,7 @@ function checkout() {
     : null;
   modal(
     "Revisar pedido",
-    review(order, cart) +
+    review(order, cart, assigned) +
       '<button class="edit-order" id="editOrder">Alterar lugares ou tipos</button>' +
       "<p>Nenhum valor será cobrado." +
       (api
@@ -1059,9 +1112,12 @@ function checkout() {
     }
     if (current !== user) {
       cart.clear();
+      forgetGroup();
       render();
       return;
     }
+    if (assigned.size)
+      receiptGroups.set(receipt.id ?? receipt, new Map(assigned));
     historyList.unshift(receipt);
     let saved = true;
     if (!api) {
@@ -1072,6 +1128,7 @@ function checkout() {
       }
     }
     cart.clear();
+    forgetGroup();
     view = false;
     focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
     render();
@@ -1134,6 +1191,7 @@ function updateVenue() {
   palette.push(root.dataset.theme === "jade" ? [107, 113, 121] : [73, 78, 101]);
   venue.update(legacySeats ?? seats, cart, unavailable, palette, {
     eye: profileView.eye(),
+    eyeAt,
     mode: $("#audienceMode").value,
   });
   draw();
@@ -1215,7 +1273,8 @@ async function initialize() {
       if (!event) return;
       const { id: index, cover } = event;
       currentEvent = event;
-      suggestionSettings = undefined;
+      if (index !== show) forgetGroup();
+      previewGroup.clear();
       sectors = event.sectors.map((s) => html(s.name));
       prices = event.sectors.map((s) => s.cents / 100);
       labels = [...sectors, "Selecionado", "Indisponível"];

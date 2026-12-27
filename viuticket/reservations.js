@@ -18,7 +18,7 @@ function totalLine(o) {
   return `<div class="row pass-total"><b>Total simulado</b><strong>${money(o.total)}</strong></div>`;
 }
 
-export function review(o, cart) {
+export function review(o, cart, assigned) {
   const warning = orderSight(eventOf(o));
   return `<div class="pass">${eventHeading(o)}
     ${o.ids
@@ -27,8 +27,10 @@ export function review(o, cart) {
         const event = eventOf(o);
         const zone = zoneFor(event, i);
         const rate = cart.get(i);
-        const note = warning(i);
+        const member = assigned?.get(i);
+        const note = warning(i, member?.eye);
         return `<div class="row pass-seat"><div><b>${html(event.sectors[zone].name)} · ${id}</b>
+        ${member ? `<small class="assigned-member">${html(member.label)}</small>` : ""}
         <small>${rate === 1 ? "Inteira" : "Meia-entrada"}</small>${note ? `<small class="sight-note">⚠ ${note} · estimativa</small>` : ""}</div>
         <b>${money(ticketCents(event, i, rate) / 100)}</b></div>`;
       })
@@ -47,7 +49,7 @@ export function summary(o) {
     <div class="row pass-summary"><b>${seatNames(o)}</b><strong>${money(o.total)}</strong></div></div>`;
 }
 
-export function proof(o) {
+export function proof(o, assigned) {
   const code = /^[a-f0-9]{8}-/i.test(o.id)
     ? "VT-" + o.id.slice(0, 8).toUpperCase()
     : "";
@@ -58,7 +60,7 @@ export function proof(o) {
   const warning = orderSight(event);
   const notices = o.ids
     .map((i) => {
-      const note = warning(i);
+      const note = warning(i, assigned?.get(i)?.eye);
       return note
         ? `<small class="sight-note">${seatName(event, i)} · ${note} · estimativa</small>`
         : "";
@@ -70,8 +72,15 @@ export function proof(o) {
       ? `<div class="row pass-seat"><b>${html(name)}</b><strong>${seatNames({ ids, event })}</strong></div>`
       : "";
   });
+  const members = o.ids
+    .filter((i) => assigned?.has(i))
+    .map(
+      (i) =>
+        `<small class="assigned-member">${seatName(event, i)} · ${html(assigned.get(i).name)}</small>`,
+    )
+    .join("");
   return `<div class="pass proof">${eventHeading(o)}${status(o)}
-    ${lines.join("")}${notices}${totalLine(o)}
+    ${lines.join("")}${members}${notices}${totalLine(o)}
     <div class="pass-stub"><b>ViuTicket · ${code || "Demonstração"}</b><small>${date}</small>
     <small>Simulação sem cobrança. Não vale para entrada.</small></div></div>`;
 }

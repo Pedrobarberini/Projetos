@@ -164,6 +164,15 @@ try {
   assert.ok($("#seatBar").hidden);
   $("#suggest").click();
   await until(() => $(".recommendation"));
+  const sizeGroup = (n) => {
+    $("#quantity").value = String(n);
+    $("#quantity").dispatchEvent(new window.Event("change"));
+  };
+  const fillMember = (label, value) => {
+    const field = $('[aria-label="' + label + '"]');
+    field.value = value;
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  };
   assert.equal($("#zone").value, "-1");
   assert.equal($("#quantity").value, "1");
   assert.equal(document.querySelectorAll(".recommendation").length, 3);
@@ -191,6 +200,50 @@ try {
   $("#reset").click();
   $("#suggest").click();
   await until(() => $(".recommendation"));
+  sizeGroup(2);
+  assert.equal($('[aria-label="Altura da pessoa 1"]').value, "155");
+  assert.equal($('[aria-label="Altura da pessoa 2"]').value, "");
+  fillMember("Nome da pessoa 1", "Lia <b>");
+  fillMember("Nome da pessoa 2", "Caio");
+  fillMember("Altura da pessoa 1", "1,47");
+  fillMember("Altura da pessoa 2", "241");
+  assert.match($("#groupError").textContent, /90 a 240/);
+  assert.ok($("#acceptSuggestion").disabled && $("#suggestActions").hidden);
+  fillMember("Altura da pessoa 2", "188 cm");
+  await until(() => !$("#acceptSuggestion").disabled);
+  assert.equal(document.querySelectorAll("#assignments button").length, 2);
+  assert.ok(!$("#assignments strong b"));
+  assert.match($("#assignments").textContent, /Lia <b>/);
+  assert.equal(localStorage.getItem("viuticket.guest.heightCm"), "155");
+  const previewOption = document.querySelectorAll(".recommendation input")[1];
+  previewOption.click();
+  const previewRows = [...document.querySelectorAll("#assignments button")];
+  const previewChecks = previewRows.map((row) => ({
+    name: row.querySelector("strong").textContent,
+    code: row.querySelector("b").textContent,
+    cm: row.querySelector("small").textContent,
+  }));
+  assert.deepEqual(previewChecks.map((v) => v.cm).sort(), ["147 cm", "188 cm"]);
+  previewRows[1].click();
+  await until(() => !$("dialog").open);
+  for (const j of [1, 0]) {
+    if (!j) $("#next").click();
+    checkCamera(previewChecks[j].code);
+    assert.equal($("#heightLabel").textContent, previewChecks[j].cm);
+    assert.ok($("#viewMember").textContent.includes(previewChecks[j].name));
+    assert.equal($(".count").textContent, "0");
+  }
+  $("#chooseSeat").click();
+  await until(() => $("dialog").open && !$("#acceptSuggestion").disabled);
+  assert.ok(document.querySelectorAll(".recommendation input")[1].checked);
+  assert.equal($('[aria-label="Altura da pessoa 2"]').value, "188 cm");
+  sizeGroup(1);
+  assert.ok($("#groupEditor").hidden);
+  $("#close").click();
+  $("#backToMap").click();
+  $("#reset").click();
+  $("#suggest").click();
+  await until(() => $(".recommendation"));
   $("#fullAudience").click();
   $("#suggestHeight").open = true;
   $("#resetHeight").click();
@@ -205,12 +258,17 @@ try {
   $("#quantity").value = "2";
   $("#quantity").dispatchEvent(new window.Event("change"));
   await until(() => !$("#acceptSuggestion").disabled);
+  fillMember("Altura da pessoa 1", "");
+  fillMember("Altura da pessoa 2", "");
+  await until(() => !$("#acceptSuggestion").disabled);
   assert.match($(".rec-title").textContent, /G10, G11/);
   $("#acceptSuggestion").click();
   await until(() => !$("dialog").open);
   assert.ok(!$("#buy").disabled);
   assert.match($(".total").textContent, /480/);
   assert.ok($('[data-remove="129"]') && $('[data-remove="130"]'));
+  assert.match($(".item .assigned-member").textContent, /Lia <b>/);
+  assert.match($('[data-remove="130"]').closest(".item").textContent, /Caio/);
   const theme = $("#theme");
   assert.equal(document.documentElement.dataset.theme, "estreia");
   assert.equal(theme.getAttribute("aria-checked"), "false");
@@ -264,12 +322,16 @@ try {
   $("#buy").click();
   assert.match($(".pass-seat").textContent, /Plateia A · G11/);
   assert.match($(".pass-seat").textContent, /Meia-entrada/);
+  assert.match($(".pass-seat").textContent, /Caio/);
+  assert.ok(!$(".pass-seat").textContent.includes("Lia"));
   $("#editOrder").click();
   assert.equal($("dialog").open, false);
   assert.equal($("aside select").value, ".5");
   $("#buy").click();
   $("#confirm").click();
   await until(() => $("#body h2").textContent === "Reserva confirmada");
+  assert.match($(".proof").textContent, /G11 · Caio/);
+  assert.ok(!localStorage.getItem("viuticketDemo")?.includes("Caio"));
   assert.match($(".proof").textContent, /Não vale para entrada/);
   if (online) {
     assert.match($("#body").textContent, /Reserva até \d\d:\d\d:\d\d/);
@@ -283,6 +345,7 @@ try {
     assert.equal(localStorage.getItem("viuticketDemo"), null);
     $("[data-proof]").click();
     assert.equal($(".pass-stub b").textContent, code);
+    assert.match($(".proof").textContent, /G11 · Caio/);
     const now = Date.now;
     try {
       Date.now = () => now() + 16 * 60000;

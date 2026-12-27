@@ -399,6 +399,49 @@ export async function checkPanel(origin, manager, customer, arena) {
       $("#confirm").click();
       await wait(() => $(".proof"));
       assert.match($(".proof").textContent, /L19.*Visão obstruída/);
+      $("#close").click();
+      $("#suggest").click();
+      await wait(() => $(".recommendation"));
+      $("#quantity").value = "2";
+      $("#quantity").dispatchEvent(new window.Event("change"));
+      for (const [field, value] of [
+        ["Nome da pessoa 1", "Dani"],
+        ["Altura da pessoa 1", "1,48"],
+        ["Nome da pessoa 2", "Gui"],
+        ["Altura da pessoa 2", "189"],
+      ]) {
+        const input = $('[aria-label="' + field + '"]');
+        input.value = value;
+        input.dispatchEvent(new window.Event("input"));
+      }
+      await wait(() => !$("#acceptSuggestion").disabled);
+      assert.equal(document.querySelectorAll("#assignments button").length, 2);
+      assert.match($("#assignments").textContent, /Pilar 2/);
+      $("#acceptSuggestion").click();
+      await wait(() => !$("dialog").open);
+      const members = [...document.querySelectorAll(".item .assigned-member")];
+      assert.deepEqual(members.map((el) => el.textContent).sort(), [
+        "Dani · 148 cm",
+        "Gui · 189 cm",
+      ]);
+      $(".item [data-view]").click();
+      for (const [j, el] of members.entries()) {
+        if (j) $("#next").click();
+        const [name, height] = el.textContent.split(" · ");
+        assert.equal($("#heightLabel").textContent, height);
+        assert.ok($("#viewMember").textContent.startsWith(name));
+        assert.ok(!$("#viewWarning").hidden);
+      }
+      $("#profile").click();
+      assert.equal($("#heightCm").value, "");
+      $("#close").click();
+      $("#buy").click();
+      assert.match($(".pass").textContent, /Gui · 189 cm/);
+      $("#confirm").click();
+      await wait(() => $(".proof"));
+      assert.match($(".proof").textContent, /Dani/);
+      assert.match($(".proof").textContent, /Gui/);
+      assert.ok(!$(".proof").textContent.includes("189 cm"));
     },
   );
   await screen("index", "/eventos", customer, async () => {

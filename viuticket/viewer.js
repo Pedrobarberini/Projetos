@@ -123,5 +123,12 @@ export function viewer(changed) {
     };
     form.querySelector("#resetHeight").onclick = () => save(null);
   }
-  return { switchUser, attach, eye, label, loading: () => busy };
+  return {
+    switchUser,
+    attach,
+    eye,
+    label,
+    height: () => cm,
+    loading: () => busy,
+  };
 }

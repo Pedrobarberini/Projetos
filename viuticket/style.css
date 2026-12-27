@@ -953,17 +953,100 @@ dialog h2 {
 .rec-risk {
   color: var(--accent);
 }
-#checkView {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+#groupEditor,
+#seating {
+  margin-top: 12px;
+  background: var(--base);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
-#checkView > * {
-  flex: 1 0 auto;
-  min-height: 40px;
+#groupEditor[open] {
+  padding-bottom: 12px;
+}
+#groupEditor summary,
+#seating h3 {
+  font-size: 14px;
+  font-weight: 800;
+  padding: 12px 0;
+  margin: 0;
+}
+#groupEditor summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.member-fields {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 32%;
+  gap: 8px;
+  align-items: center;
+  margin-top: 7px;
+}
+.member-fields > b:first-child {
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.member-fields input {
+  min-width: 0;
+  margin: 0;
+  height: 42px;
+  padding: 6px 8px;
+  font-size: 16px;
+  cursor: text;
+}
+.member-fields input::placeholder {
+  color: var(--muted);
+  font-size: 13px;
+}
+.member-fields input[aria-invalid="true"] {
+  border-color: var(--accent);
+}
+.member-head,
+#groupError:not(:empty) {
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+#groupError:not(:empty) {
+  color: var(--accent);
+}
+#assignments button {
+  display: grid;
+  grid-template-columns: minmax(48px, auto) minmax(0, 1fr) auto;
+  width: 100%;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-size: 14px;
+}
+#assignments button > b {
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--panel);
+  text-align: center;
+}
+#assignments button span,
+#viewMember,
+.assigned-member {
+  color: var(--accent);
+  font-weight: 750;
+  font-size: 13px;
+}
+#assignments strong,
+#viewMember,
+.assigned-member {
+  overflow-wrap: anywhere;
+}
+#viewMember:not(:empty) {
+  margin: 0 0 10px;
+}
+.assigned-member {
+  display: block;
 }
 #previewSuggestion {
+  width: 100%;
+  min-height: 40px;
   font-size: 13px;
   color: var(--accent);
   border-radius: 10px;

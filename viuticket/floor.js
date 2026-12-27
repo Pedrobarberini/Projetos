@@ -231,7 +231,7 @@ export function makeSeats(plan) {
 export function orderSight(event) {
   if (!event.drawing?.obstacles?.length) return () => "";
   const plan = makePlan(event);
-  return (i) => {
+  return (i, eye) => {
     const b = plan.blocks.find((b) => i >= b.start && i < b.start + b.count);
     if (!b) return "";
     const offset = i - b.start;
@@ -239,6 +239,8 @@ export function orderSight(event) {
       visibility(
         plan,
         place(b, Math.floor(offset / b.columns), offset % b.columns),
+        undefined,
+        eye,
       )
     ];
   };

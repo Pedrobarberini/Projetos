@@ -83,6 +83,137 @@ test("Sugestões reagem à altura, ao público e às estruturas sem ocultar o ú
   assert.equal(blocked.severity, 3);
   assert.deepEqual(await rank([], 140, () => true), []);
 });
+test("O grupo troca de ordem para evitar o público, uma parede ou um pilar conforme a altura", async () => {
+  for (const obstacle of [
+    null,
+    { ...pillar, x: 370, y: 250, height: 1.4 },
+    { ...wall, endX: 370, y: 250, endY: 250, height: 1.4 },
+  ]) {
+    const plan = makePlan(event(obstacle ? [obstacle] : []));
+    const seats = makeSeats(plan);
+    const unavailable = (i) => !obstacle && i === 10;
+    const rank = (cm) =>
+      suggestSeats({
+        plan,
+        seats,
+        unavailable,
+        count: cm.length,
+        eyes: cm.map(seatedEye),
+      });
+    const [best] = await rank([190, 145]);
+    const [swapped] = await rank([145, 190]);
+    const [bothShort] = await rank([145, 145]);
+    assert.deepEqual(
+      best.items.map((s) => s.i),
+      swapped.items.map((s) => s.i),
+    );
+    assert.notDeepEqual(
+      best.items.map((s) => s.i),
+      bothShort.items.map((s) => s.i),
+    );
+    assert.deepEqual(
+      best.items.map((s) => s.member),
+      obstacle ? [0, 1] : [1, 0],
+    );
+    for (const [j, s] of best.items.entries()) {
+      assert.equal(s.member, 1 - swapped.items[j].member);
+      assert.equal(s.eye, seatedEye([190, 145][s.member]));
+      assert.equal(s.severity, 0);
+      assert.equal(visibility(plan, seats[s.i], undefined, s.eye), 0);
+      assert.equal(
+        audience(plan, seats, s.i, unavailable, "occupied", s.eye).impact,
+        s.publicView,
+      );
+    }
+    const tall = best.items.find((s) => s.member === 0);
+    if (obstacle) {
+      assert.equal(
+        visibility(plan, seats[tall.i], undefined, seatedEye(145)),
+        1,
+      );
+    } else {
+      assert.equal(
+        audience(plan, seats, tall.i, unavailable, "occupied", seatedEye(145))
+          .impact,
+        "partial",
+      );
+    }
+  }
+});
+
+test("Cada pessoa recebe uma cadeira, mesmo com alturas repetidas ou bloqueio total", async () => {
+  const plan = makePlan(event([wall])),
+    seats = makeSeats(plan);
+  const eyes = [150, 200, 150, 170, 180, 150, 160, 160, 185, 190].map(
+    seatedEye,
+  );
+  const groups = await suggestSeats({
+    plan,
+    seats,
+    count: 10,
+    eyes,
+    unavailable: () => false,
+  });
+  assert.equal(groups.length, 3);
+  for (const { items } of groups) {
+    assert.equal(new Set(items.map((s) => s.member)).size, 10);
+    assert.deepEqual(
+      items.filter((s) => s.eye === eyes[0]).map((s) => s.member),
+      [0, 2, 5],
+    );
+    for (const s of items) {
+      assert.equal(s.eye, eyes[s.member]);
+      assert.equal(s.severity, 3);
+      assert.deepEqual(s.causes, ["Parede 1"]);
+    }
+  }
+  assert.deepEqual(
+    await suggestSeats({
+      plan,
+      seats,
+      count: 3,
+      eyes,
+      unavailable: () => false,
+    }),
+    [],
+  );
+});
+
+test("Grupo com dez alturas distintas em arena de 250 mil lugares", async () => {
+  const plan = makePlan({
+      stage: "top",
+      sectors: [{ rows: 500, columns: 500 }],
+    }),
+    seats = makeSeats(plan);
+  const eyes = [164, 158, 177, 159, 175, 167, 190, 154, 180, 200].map(
+    seatedEye,
+  );
+  const unavailable = (i) => i % 71 === 0;
+  const groups = await suggestSeats({
+    plan,
+    seats,
+    count: 10,
+    eyes,
+    unavailable,
+    full: true,
+  });
+  assert.equal(groups.length, 3);
+  assert.equal(
+    new Set(groups.flatMap((g) => g.items.map((s) => s.i))).size,
+    30,
+  );
+  for (const { items } of groups) {
+    assert.equal(new Set(items.map((s) => s.member)).size, 10);
+    for (const [j, s] of items.entries()) {
+      assert.ok(!unavailable(s.i));
+      assert.equal(s.i, items[0].i + j);
+      assert.equal(s.eye, eyes[s.member]);
+      assert.equal(seats[s.i].r, seats[items[0].i].r);
+      assert.equal(seats[s.i].x, seats[items[0].i].x + j);
+    }
+  }
+});
+
 test("Grupos preservam a fileira, o setor e o corredor e não repetem cadeiras", async () => {
   const plan = makePlan({
       stage: "left",

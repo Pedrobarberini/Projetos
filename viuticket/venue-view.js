@@ -218,6 +218,7 @@ export function createView() {
       ctx.drawImage(preview, 0, 0);
       return;
     }
+    const eye = prefs.eyeAt?.(focus) ?? prefs.eye;
     let detail = details.get(focus);
     if (!overview && !detail) {
       const { people, impact } = audience(
@@ -226,7 +227,7 @@ export function createView() {
         focus,
         occupied,
         prefs.mode,
-        prefs.eye,
+        eye,
       );
       const crowd = builder();
       drawAudience(crowd, people);
@@ -240,15 +241,7 @@ export function createView() {
       if (details.size >= 2) details.clear();
       details.set(focus, detail);
     }
-    const camera = cameraFor(
-      places,
-      focus,
-      w / h,
-      overview,
-      turn,
-      tilt,
-      prefs.eye,
-    );
+    const camera = cameraFor(places, focus, w / h, overview, turn, tilt, eye);
     const matrix = projection(camera);
     render(ctx, overview ? model.overview : detail.vertices, matrix);
     if (overview) {
