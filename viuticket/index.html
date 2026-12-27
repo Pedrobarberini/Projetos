@@ -256,7 +256,31 @@
                   <i data-lucide="maximize"></i>
                 </button>
               </div>
-              <canvas tabindex="0" aria-describedby="hint viewWarning"></canvas>
+              <canvas
+                tabindex="0"
+                aria-describedby="hint viewWarning audienceStatus"
+              ></canvas>
+              <div id="simulation" hidden>
+                <div class="simulation-fields">
+                  <button
+                    id="editHeight"
+                    aria-haspopup="dialog"
+                    title="Ajustar minha altura"
+                  >
+                    <i data-lucide="ruler"></i
+                    ><span id="heightLabel">Altura padrão</span>
+                  </button>
+                  <label>
+                    <i data-lucide="users"></i>
+                    <select id="audienceMode" aria-label="Público na simulação">
+                      <option value="occupied">Ocupação atual</option>
+                      <option value="full">Lotação máxima</option>
+                      <option value="none">Sem público</option>
+                    </select>
+                  </label>
+                </div>
+                <small id="audienceStatus" role="status"></small>
+              </div>
               <div class="sceneFoot">
                 <small id="hint"></small>
                 <div id="controls">
@@ -281,7 +305,7 @@
                 </button>
                 <button
                   id="chooseSeat"
-                  aria-describedby="viewSeat viewWarning"
+                  aria-describedby="viewSeat viewWarning audienceStatus"
                 ></button>
               </div>
             </div>

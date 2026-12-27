@@ -6,6 +6,7 @@ import {
   maxSeats,
   holdMinutes,
 } from "./catalog.js";
+import { validHeight } from "./height.js";
 
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -103,6 +104,25 @@ async function book(request, storage, owner, dynamic) {
 async function route(request, storage, verifyGoogle) {
   const { pathname } = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
+  if (verifyGoogle && pathname === "/api/profile") {
+    const identity = await account(request, verifyGoogle);
+    if (!identity?.signedIn) return error(401, "Entre com o Google.");
+    const { owner } = identity;
+    if (request.method === "GET") return storage("profile", { owner });
+    if (request.method !== "POST") return error(405, "Método não permitido.");
+    if (
+      request.headers.get("Content-Type")?.split(";")[0] !== "application/json"
+    )
+      return error(415, "Use JSON.");
+    const input = await request.json().catch(() => null);
+    if (
+      !input ||
+      Object.keys(input).length !== 1 ||
+      (input.heightCm !== null && !validHeight(input.heightCm))
+    )
+      return error(400, "Confira sua altura em centímetros.");
+    return storage("profile", { owner, heightCm: input.heightCm });
+  }
   if (verifyGoogle && request.method === "GET") {
     if (pathname === "/api/catalog") return storage("catalog");
     const art = pathname.match(/^\/api\/art\/(\d{1,2})\/(cover|banner)$/);

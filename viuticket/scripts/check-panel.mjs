@@ -341,6 +341,33 @@ export async function checkPanel(origin, manager, customer, arena) {
         255,
       );
       const fromL20 = pixels.toBuffer("image/png");
+      const mode = (value) => {
+        $("#audienceMode").value = value;
+        $("#audienceMode").dispatchEvent(new window.Event("change"));
+      };
+      assert.equal($("#audienceMode").value, "occupied");
+      mode("full");
+      const crowded = pixels.toBuffer("image/png");
+      assert.ok(!crowded.equals(fromL20));
+      assert.ok($("#audienceStatus").textContent);
+      $("#profile").click();
+      await wait(() => !$("#heightCm").disabled);
+      $("#heightCm").value = "150";
+      $("#saveHeight").click();
+      await wait(() => $("#heightLabel").textContent === "150 cm");
+      assert.ok(!pixels.toBuffer("image/png").equals(crowded));
+      assert.equal(localStorage.getItem("viuticket.guest.heightCm"), null);
+      $("#close").click();
+      $("#editHeight").click();
+      assert.equal($("#heightCm").value, "150");
+      $("#resetHeight").click();
+      await wait(() => !$("dialog").open);
+      assert.ok(pixels.toBuffer("image/png").equals(crowded));
+      mode("none");
+      assert.ok(pixels.toBuffer("image/png").equals(fromL20));
+      assert.match($("#audienceStatus").textContent, /oculto/);
+      mode("occupied");
+      assert.equal($(".count").textContent, "0");
       $("#prev").click();
       assert.match(canvas.getAttribute("aria-label"), /L19/);
       assert.ok(!pixels.toBuffer("image/png").equals(fromL20));

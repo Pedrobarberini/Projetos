@@ -31,6 +31,8 @@ import {
   Sparkles,
   ChevronLeft,
   ChevronRight,
+  Ruler,
+  Users,
   Search,
 } from "lucide";
 import {
@@ -42,6 +44,7 @@ import {
   visible,
 } from "./floor.js";
 import { visibility, warnings } from "./sight.js";
+import { viewer } from "./viewer.js";
 import { seatIndex, rowLabel } from "./functions/layout.js";
 import { createArenaView } from "./arena-view.js";
 import { clamp } from "./venue.js";
@@ -68,6 +71,8 @@ const $ = (s) => document.querySelector(s),
         Sparkles,
         ChevronLeft,
         ChevronRight,
+        Ruler,
+        Users,
         Search,
       },
     });
@@ -177,6 +182,9 @@ function cleanCart() {
   }
 }
 cleanCart();
+const profileView = viewer(() => {
+  if (plan && !$("#booking").hidden) render();
+});
 function sightNote(i, markup = false) {
   const text = warnings[visibility(plan, seats[i])];
   if (!text) return "";
@@ -225,7 +233,11 @@ function updateScene(remaining) {
       (compare
         ? "Use as setas para comparar os lugares do pedido."
         : "Use as setas para ver outros lugares livres.");
-  const warning = !overview && warnings[visibility(plan, s)];
+  $("#simulation").hidden = overview;
+  $("#heightLabel").textContent = profileView.label();
+  $("#editHeight").disabled = authLoading;
+  const warning =
+    !overview && warnings[visibility(plan, s, undefined, profileView.eye())];
   $("#viewWarning").hidden = !warning;
   $("#viewWarning").textContent = warning
     ? "⚠ " + warning + " · estimativa da planta"
@@ -395,6 +407,12 @@ $("#depth").onclick = () => {
 };
 $("#overall").onclick = () => setView(true);
 $("#fromSeat").onclick = () => setView(false);
+$("#editHeight").onclick = () => {
+  modal("Ajustar vista 3D", "");
+  profileView.attach($("#body"), true);
+  $("#heightCm").focus();
+};
+$("#audienceMode").onchange = () => updateVenue();
 $("#chooseSeat").onclick = () => toggle(focus);
 $("#backToMap").onclick = () => {
   $("#flat").click();
@@ -695,7 +713,7 @@ $("#suggest").onclick = () => {
 $("#help").onclick = () =>
   modal(
     "Como escolher",
-    "<p>Toque nas cadeiras coloridas para selecionar ou remover. Escolha um setor ou busque um código, como AA15. Use + e arraste o mapa para explorar.</p><p>Toque em “Ver palco em 3D” no mapa ou no pedido. Arraste para olhar ao redor e use as setas para comparar os lugares. Centralizar devolve a vista ao palco.</p><p>A vista é uma estimativa da planta. Só a confirmação do pedido reserva os lugares. A meia-entrada custa 50% do valor.</p>",
+    "<p>Toque nas cadeiras coloridas para selecionar ou remover. Escolha um setor ou busque um código, como AA15. Use + e arraste o mapa para explorar.</p><p>Toque em “Ver palco em 3D” no mapa ou no pedido. Arraste para olhar ao redor e use as setas para comparar os lugares. Centralizar devolve a vista ao palco.</p><p>Ajuste sua altura no perfil ou na vista da cadeira. A ocupação atual mostra pessoas simuladas nos lugares indisponíveis. Escolha “Lotação máxima” ou “Sem público” para comparar.</p><p>A vista é uma estimativa da planta. Só a confirmação do pedido reserva os lugares. A meia-entrada custa 50% do valor.</p>",
   );
 function updateUser(next) {
   if (next?.uid !== user?.uid) {
@@ -706,6 +724,7 @@ function updateUser(next) {
     }
   }
   user = next;
+  profileView.switchUser(next);
   const profile = $("#profile");
   const label = user?.displayName || user?.email || "Minha conta";
   profile.textContent = user
@@ -823,6 +842,7 @@ function profilePanel() {
         : "<p>Perfil de demonstração. Os pedidos ficam salvos neste navegador.</p>",
     );
   }
+  profileView.attach($("#body"));
 }
 $("#profile").onclick = profilePanel;
 function receiptPanel(o, confirmed = false, saved = true) {
@@ -1118,13 +1138,52 @@ function updateVenue() {
       .map((byte) => parseInt(byte, 16));
   });
   palette.push(root.dataset.theme === "jade" ? [107, 113, 121] : [73, 78, 101]);
-  venue.update(legacySeats ?? seats, cart, unavailable, palette);
+  venue.update(legacySeats ?? seats, cart, unavailable, palette, {
+    eye: profileView.eye(),
+    mode: $("#audienceMode").value,
+  });
   draw();
+}
+function audienceNote(impact) {
+  const note = $("#audienceStatus");
+  const live = $("#audienceMode").value === "occupied";
+  const messages = {
+    center: "O público simulado pode encobrir o centro do palco.",
+    partial: "O público simulado pode encobrir parte do palco.",
+    clear: "A simulação não detectou bloqueio pelo público.",
+    empty: live
+      ? "Nenhum lugar ocupado à frente nesta área. Experimente a lotação máxima."
+      : "Não há espectadores à frente nesta área.",
+    off: "Público oculto para comparação.",
+  };
+  const text =
+    live && !ready
+      ? "Ocupação indisponível no momento."
+      : (messages[impact] ?? "") +
+        (seats.length > 1000 && impact && impact !== "off"
+          ? " Simulação limitada aos assentos próximos."
+          : "");
+  if (note.textContent !== text) note.textContent = text;
+  note.classList.toggle(
+    "sight-note",
+    impact === "center" || impact === "partial",
+  );
 }
 function draw(moving = false) {
   if (!venue || $("#booking").hidden) return;
-  if (view)
-    venue.draw(sceneCanvas, focus, cart, overview, angle, tilt, false, moving);
+  if (view) {
+    const impact = venue.draw(
+      sceneCanvas,
+      focus,
+      cart,
+      overview,
+      angle,
+      tilt,
+      false,
+      moving,
+    );
+    if (!overview && !moving) audienceNote(impact);
+  }
   const preview = $(".preview canvas");
   if (!moving && preview)
     venue.draw(preview, selectedSeat(), cart, false, 0, 0, true);
@@ -1191,6 +1250,7 @@ async function initialize() {
           )
           .join("");
       if (index !== show) {
+        $("#audienceMode").value = "occupied";
         show = index;
         cart.clear();
         occupied.clear();

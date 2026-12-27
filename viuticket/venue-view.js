@@ -8,7 +8,8 @@ import {
   screenPoint,
   clamp,
 } from "./venue.js";
-import { createAuditorium } from "./auditorium.js";
+import { createAuditorium, builder } from "./auditorium.js";
+import { audience, drawAudience } from "./audience.js";
 import { createRenderer, software } from "./raster.js";
 
 export function seatCenters(places, matrix, w, h) {
@@ -141,10 +142,23 @@ export function createView() {
     places,
     geometry,
     model,
+    prefs,
+    occupied,
+    details,
     points = [],
     preview,
     previewKey;
-  function update(seats, cart, unavailable, palette) {
+  function update(
+    seats,
+    cart,
+    unavailable,
+    palette,
+    settings = { mode: "none", eye: plan.eye },
+  ) {
+    prefs = settings;
+    occupied = unavailable;
+    details = new Map();
+    previewKey = null;
     if (source !== seats) {
       source = seats;
       places = positions(seats);
@@ -204,9 +218,39 @@ export function createView() {
       ctx.drawImage(preview, 0, 0);
       return;
     }
-    const camera = cameraFor(places, focus, w / h, overview, turn, tilt);
+    let detail = details.get(focus);
+    if (!overview && !detail) {
+      const { people, impact } = audience(
+        null,
+        places,
+        focus,
+        occupied,
+        prefs.mode,
+        prefs.eye,
+      );
+      const crowd = builder();
+      drawAudience(crowd, people);
+      let vertices = model.full;
+      if (people.length) {
+        vertices = new Float32Array(model.full.length + crowd.data.length);
+        vertices.set(model.full);
+        vertices.set(crowd.data, model.full.length);
+      }
+      detail = { vertices, impact };
+      if (details.size >= 2) details.clear();
+      details.set(focus, detail);
+    }
+    const camera = cameraFor(
+      places,
+      focus,
+      w / h,
+      overview,
+      turn,
+      tilt,
+      prefs.eye,
+    );
     const matrix = projection(camera);
-    render(ctx, overview ? model.overview : model.full, matrix);
+    render(ctx, overview ? model.overview : detail.vertices, matrix);
     if (overview) {
       points = seatCenters(places, matrix, w, h);
       overviewLabels(
@@ -225,6 +269,7 @@ export function createView() {
       preview.getContext("2d").drawImage(canvas, 0, 0);
       previewKey = { focus, model };
     }
+    return overview ? undefined : detail.impact;
   }
   return {
     draw,

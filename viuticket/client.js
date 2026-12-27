@@ -63,6 +63,9 @@ export async function inventory(show, limit, byEvent) {
   return result;
 }
 export const catalog = () => request("catalog");
+export const loadProfile = (user) => request("profile", undefined, user);
+export const saveHeight = (user, heightCm) =>
+  request("profile", { heightCm }, user);
 export const adminAccess = (user) => request("admin/access", undefined, user);
 export const historyForSession = (user) => request("orders", undefined, user);
 export const reserve = (payload, user) => request("orders", payload, user);

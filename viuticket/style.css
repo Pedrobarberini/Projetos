@@ -535,6 +535,81 @@ canvas {
 #scene #viewWarning {
   margin: 0 20px 4px;
 }
+#simulation {
+  padding: 12px 20px 0;
+}
+.simulation-fields,
+.height-fields,
+.simulation-fields label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.simulation-fields {
+  flex-wrap: wrap;
+}
+.simulation-fields > * {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 750;
+  border-radius: 10px;
+}
+.simulation-fields svg.lucide {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+#audienceMode {
+  flex: 1;
+  padding: 0;
+  height: 40px;
+  font-size: inherit;
+  border: none;
+}
+#audienceStatus {
+  display: block;
+  margin: 8px 0 0;
+}
+.height-form {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.height-form label {
+  font-size: 16px;
+  font-weight: 800;
+}
+#heightCm {
+  min-width: 0;
+  margin: 0;
+  height: 44px;
+  font-size: 16px;
+  cursor: text;
+}
+#saveHeight {
+  padding: 0 14px;
+  height: 44px;
+  border-radius: 9px;
+  font-weight: 800;
+  color: var(--base);
+  background: var(--accent);
+  white-space: nowrap;
+}
+#resetHeight {
+  justify-self: start;
+  color: var(--accent);
+  min-height: 36px;
+}
+#heightResult:empty {
+  display: none;
+}
+#heightResult {
+  font-weight: 750;
+}
 #seatActions {
   padding-top: 4px;
 }
@@ -889,6 +964,18 @@ dialog h2 {
   margin-top: 14px;
 }
 @media (max-width: 620px) {
+  #simulation {
+    padding: 10px 12px 0;
+  }
+  .simulation-fields > * {
+    flex-grow: 1;
+    padding: 0 7px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .simulation-fields svg.lucide {
+    width: 16px;
+  }
   .seat-tools {
     padding: 0 16px 8px;
     font-size: 12px;

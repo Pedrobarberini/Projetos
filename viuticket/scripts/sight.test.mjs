@@ -8,6 +8,10 @@ import { arenaMesh, arenaCamera } from "../arena-view.js";
 import { software } from "../raster.js";
 import { projection } from "../venue.js";
 import { visibility, intercept, projectObstacle } from "../sight.js";
+import { audience, seatedEye, drawAudience } from "../audience.js";
+import { builder } from "../auditorium.js";
+import { positions, cameraFor } from "../venue.js";
+import { seats as demo } from "../functions/catalog.js";
 
 const stage = rectangle({ x: 200, y: 20 }, { x: 600, y: 100 });
 const corners = rectangle({ x: 100, y: 180 }, { x: 700, y: 480 }, stage);
@@ -147,4 +151,61 @@ test("Diagnóstico de 100 mil lugares sem mudar códigos ou capacidade", () => {
   assert.equal(seats.length, 100000);
   assert.ok(seats.every((s) => visibility(p, s) === 2));
   assert.equal(p.targetHeight, 2.45);
+  const scene = audience(p, seats, 50000, () => true, "full", seatedEye(175));
+  assert.ok(scene.people.length > 0 && scene.people.length < 1000);
+});
+
+test("A altura só altera a câmera do cliente e não muda o diagnóstico padrão da planta", () => {
+  const eye = seatedEye(151);
+  const legacy = positions(demo);
+  assert.equal(
+    cameraFor(legacy, 109, 1.6, false, 0, 0, eye).position.y,
+    legacy[109].y + eye,
+  );
+  const plan = makePlan(event([{ ...wall, height: 1.82 }]));
+  const seat = makeSeats(plan)[115];
+  const original = visibility(plan, seat);
+  assert.equal(
+    arenaCamera(plan, seat, 1.6, false, 0, 0, eye).position.y,
+    seat.y + eye,
+  );
+  const low = visibility(plan, seat, undefined, seatedEye(100));
+  const high = visibility(plan, seat, undefined, seatedEye(225));
+  assert.ok(low > high);
+  assert.equal(visibility(plan, seat), original);
+});
+
+test("Só um espectador à frente bloqueia a vista e a estatura altera a linha de visão", () => {
+  const plan = makePlan({ stage: "top", sectors: [{ rows: 30, columns: 5 }] }),
+    seats = makeSeats(plan);
+  const scene = (occupied, cm = 150, mode = "occupied") =>
+    audience(plan, seats, 72, (i) => occupied.includes(i), mode, seatedEye(cm));
+  assert.deepEqual(scene([72]), { people: [], impact: "empty" });
+  assert.equal(scene([77]).impact, "empty");
+  const front = scene([67, 72]);
+  assert.deepEqual(
+    front.people.map((s) => s.i),
+    [67],
+  );
+  assert.equal(front.impact, "center");
+  assert.equal(scene([67], 220).impact, "clear");
+  assert.deepEqual(scene([67], 220).people, front.people);
+  assert.equal(scene([], 150, "full").people.length, 149);
+  assert.equal(scene([67], 150, "none").people.length, 0);
+  const mesh = builder();
+  drawAudience(mesh, front.people);
+  assert.ok(mesh.data.length > 100 && mesh.data.every(Number.isFinite));
+  const pixels = createCanvas(250, 150);
+  const ctx = pixels.getContext("2d");
+  const image = (cm) => {
+    software(
+      ctx,
+      Float32Array.from(mesh.data),
+      projection(
+        arenaCamera(plan, seats[72], 250 / 150, false, 0, 0, seatedEye(cm)),
+      ),
+    );
+    return ctx.getImageData(125, 75, 1, 1).data;
+  };
+  assert.notDeepEqual(image(150), image(220));
 });

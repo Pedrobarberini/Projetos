@@ -61,7 +61,15 @@ export function positions(seats) {
   });
 }
 export const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-export function cameraFor(places, focus, aspect, overview, turn = 0, tilt = 0) {
+export function cameraFor(
+  places,
+  focus,
+  aspect,
+  overview,
+  turn = 0,
+  tilt = 0,
+  eye = plan.eye,
+) {
   let camera;
   if (overview) {
     const elev = clamp(1.105 + tilt, 0.66, Math.PI / 2);
@@ -104,7 +112,7 @@ export function cameraFor(places, focus, aspect, overview, turn = 0, tilt = 0) {
       (2 * Math.atan(Math.tan(0.81) / clamp(aspect, 1.22, 2.08)) * 180) /
       Math.PI;
     camera = new PerspectiveCamera(fov, aspect, 0.04, 90);
-    camera.position.set(s.x, s.y + plan.eye, s.z);
+    camera.position.set(s.x, s.y + eye, s.z);
     camera.rotation.order = "YXZ";
     camera.lookAt(stageTarget);
     camera.rotation.y += turn;

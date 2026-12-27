@@ -67,6 +67,16 @@ Arraste a cena ou use as teclas de direção para olhar ao redor. Centralizar ou
 
 A vista é uma estimativa com base no mapa, nas alturas e nas estruturas cadastradas. Os alertas de obstrução aparecem junto à cena. É possível adicionar ou remover a cadeira sem sair do 3D. Só a confirmação do pedido cria uma reserva. Se outra pessoa ocupar o lugar durante a prévia, o botão passa a indicar **Indisponível**.
 
+### Minha altura e público
+
+Informe sua altura em pé entre 90 e 240 cm em **Minha conta → Minha altura** ou pelo botão de altura na vista da cadeira. Aceitamos centímetros ou metros com vírgula ou ponto. A câmera estima os olhos a 47 cm mais 44% da estatura acima do piso da fileira. A opção **Apagar altura e usar padrão** restaura a câmera a 1,23 m. Esse modelo não mede a postura de cada pessoa.
+
+O visitante salva a preferência no navegador. Com Google, a API privada `GET /api/profile` e `POST /api/profile` consulta e grava apenas `heightCm` na coleção `viewHeights`, com o identificador derivado do titular da sessão autenticada. Enviar `null` exclui a preferência. A altura pessoal fica fora dos dados de disponibilidade, pedidos e relatórios.
+
+Em **Ocupação atual**, as pessoas representam os lugares indisponíveis do mapa, inclusive os bloqueios dos eventos de demonstração. A seleção ainda não confirmada não altera a ocupação. Compare **Lotação máxima** e **Sem público** sem mudar o pedido. O modelo varia as alturas e as posturas de modo fixo por cadeira, sem consultar perfis de terceiros. Acima de mil lugares, a simulação do público considera a vizinhança da cadeira, até cerca de 14 unidades da planta.
+
+A câmera individual e o aviso de estruturas na cena usam a altura escolhida. Os anéis do mapa, o painel e os pedidos continuam com a referência padrão da planta. O aviso de público considera interseções com cabeças e ombros entre a câmera e pontos do palco. Não é garantia de visibilidade e não bloqueia a reserva.
+
 A cena usa uma malha tridimensional com teste de profundidade. Em dispositivos sem WebGL 2, o navegador renderiza a mesma geometria por software. O cenário e as medidas verticais são ilustrativos.
 
 ## Executar

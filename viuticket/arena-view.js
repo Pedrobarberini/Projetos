@@ -6,6 +6,7 @@ import { point } from "./floor.js";
 import { interpolate } from "./functions/drawing.js";
 
 import { eyeHeight, lightScale, stageTargetHeight } from "./sight.js";
+import { audience, drawAudience } from "./audience.js";
 function platform(mesh, p) {
   if (!p.round) {
     // O palco do auditório original é orientado e redimensionado para a nova planta.
@@ -64,10 +65,10 @@ function platform(mesh, p) {
     );
     band(1, 0, 0.57, [0.09, 0.08, 0.19], [0.55, 0.28, 0.59]);
     band(1, 0.57, 0.69, [1, 0.73, 0.55]);
-    band(0.53, 2, 2.15, [0.95, 0.63, 0.38]);
+    band(0.53, 2.64, 2.74, [0.95, 0.63, 0.38]);
     band(
       0.53,
-      2.15,
+      2.74,
       4.2,
       [0.9, 0.31, 0.43],
       [0.21 + 0.13 * Math.sin(i * 0.78), 0.12, 0.57],
@@ -78,10 +79,68 @@ function platform(mesh, p) {
       mesh.box(x, y, z, 0.15 * h, 0.25 * h, 0.15 * h, [253, 228, 183]);
     }
   }
-  mesh.box(0, 1.56 * h, 0, 0.1 * h, 1.74 * h, 0.1 * h, [40, 36, 62]);
+  mesh.box(0, 1.43 * h, 0, 0.038 * h, 1.48 * h, 0.038 * h, [40, 36, 62]);
+  mesh.box(0, 2.17 * h, 0, 0.24 * h, 0.066 * h, 0.06 * h, [41, 26, 52]);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    mesh.box(
+      Math.sin(a) * radius * 0.71,
+      0.813 * h,
+      Math.cos(a) * radius * 0.71,
+      0.54 * h,
+      0.245 * h,
+      0.36 * h,
+      [48, 39, 69],
+      a,
+    );
+  }
+}
+// Piso e luz ambiente só na vista da cadeira. A envoltória fica fora do mapa
+// e não introduz estruturas entre as cadeiras e o palco.
+function surroundings(mesh, p) {
+  const extent = Math.max(p.width, p.height, 10);
+  const radius = 1.6 * extent;
+  const size = Math.max(p.stageW, p.stageH, 1);
+  const floor = -0.085;
+  const bands = [
+    [0, floor, [0.39, 0.19, 0.34]],
+    [size * 0.98, floor, [0.23, 0.13, 0.26]],
+    [size * 1.55, floor, [0.105, 0.082, 0.164]],
+    [size * 2.4, floor, [0.052, 0.055, 0.105]],
+    [radius, floor, [0.037, 0.046, 0.091]],
+    [radius, radius * 0.07, [0.102, 0.08, 0.185]],
+    [radius, radius * 0.32, [0.035, 0.037, 0.091]],
+    [radius, radius, [0.031, 0.038, 0.085]],
+  ];
+  const at = (i, r, h, rgb) => {
+    const a = (i * Math.PI) / 80;
+    const light = 0.91 + 0.09 * Math.cos(a * 16);
+    return [Math.cos(a) * r, h, Math.sin(a) * r, ...rgb.map((v) => v * light)];
+  };
+  for (let i = 0; i < 160; i++) {
+    for (let j = 1; j < bands.length; j++) {
+      const a = bands[j - 1],
+        b = bands[j];
+      mesh.quad(at(i, ...a), at(i + 1, ...a), at(i + 1, ...b), at(i, ...b));
+    }
+    for (const high of [0.083, 0.16]) {
+      const light = i % 5 === 0 ? [0.96, 0.77, 0.63] : [0.41, 0.35, 0.72];
+      const rim = (k, h) =>
+        at(i + k, radius * 0.99, radius * (high + h), light);
+      mesh.quad(rim(0, 0), rim(0.32, 0), rim(0.32, 0.003), rim(0, 0.003));
+    }
+  }
 }
 const position = (s) => ({ x: s.mx, y: s.y + 0.66, z: s.my });
-export function arenaCamera(p, seat, aspect, overview, turn = 0, tilt = 0) {
+export function arenaCamera(
+  p,
+  seat,
+  aspect,
+  overview,
+  turn = 0,
+  tilt = 0,
+  eye = eyeHeight,
+) {
   const height = Math.max(
     ...(p.obstacles ?? []).map((o) => o.top),
     ...p.blocks.map((b) => b.elevation + b.rows * b.rise + 1),
@@ -121,7 +180,7 @@ export function arenaCamera(p, seat, aspect, overview, turn = 0, tilt = 0) {
     cam.lookAt(center);
   } else {
     cam = new PerspectiveCamera(61, aspect, 0.08, size * 4);
-    cam.position.set(seat.mx, seat.y + eyeHeight, seat.my);
+    cam.position.set(seat.mx, seat.y + eye, seat.my);
     cam.rotation.order = "YXZ";
     cam.lookAt(0, stageTargetHeight(p), 0);
     cam.rotation.y += turn;
@@ -180,10 +239,19 @@ function structures(mesh, obstacles) {
     }
   }
 }
-export function arenaMesh(p, seats, palette, unavailable, cart, focus) {
+export function arenaMesh(
+  p,
+  seats,
+  palette,
+  unavailable,
+  cart,
+  focus,
+  people = [],
+) {
   const mesh = builder(),
     from = seats[focus];
   platform(mesh, p);
+  if (from) surroundings(mesh, p);
   structures(mesh, p.obstacles ?? []);
   // Superfície de cada setor. Limite de subdivisões independente da capacidade.
   for (const b of p.blocks) {
@@ -244,7 +312,21 @@ export function arenaMesh(p, seats, palette, unavailable, cart, focus) {
     const yaw = Math.atan2(s.mx, s.my),
       y = s.y;
     if (dist < 17) chair(mesh, { x: s.mx, y, z: s.my, yaw }, color);
-    else {
+    else if (from) {
+      // Encosto e assento simplificados à distância, mantendo o espaço para o tronco.
+      const shade = color.map((v) => v * 0.7);
+      mesh.box(s.mx, y + 0.425, s.my, 0.55, 0.14, 0.45, shade, yaw);
+      mesh.box(
+        s.mx + 0.17 * Math.sin(yaw),
+        y + 0.74,
+        s.my + 0.17 * Math.cos(yaw),
+        0.54,
+        0.57,
+        0.105,
+        shade,
+        yaw,
+      );
+    } else {
       const size =
         !from && selected
           ? Math.max(0.68, Math.max(p.width, p.height) / 85)
@@ -252,6 +334,7 @@ export function arenaMesh(p, seats, palette, unavailable, cart, focus) {
       mesh.box(s.mx, y + 0.57, s.my, size, 0.78, size * 0.87, color, yaw);
     }
   }
+  drawAudience(mesh, people);
   return new Float32Array(mesh.data);
 }
 
@@ -262,15 +345,23 @@ export function createArenaView(plan) {
     unavailable,
     selection,
     overviewMesh,
-    detail,
-    focusKey,
+    prefs,
+    details,
     matrix;
-  function update(list, cart, off, palette) {
+  function update(
+    list,
+    cart,
+    off,
+    palette,
+    settings = { mode: "none", eye: eyeHeight },
+  ) {
     seats = list;
     colors = palette;
     unavailable = off;
     selection = cart;
-    overviewMesh = detail = null;
+    prefs = settings;
+    overviewMesh = null;
+    details = new Map();
   }
   function draw(canvas, focus, cart, overview, turn, tilt, small, moving) {
     if (!canvas?.clientWidth || !canvas.clientHeight) return;
@@ -287,17 +378,39 @@ export function createArenaView(plan) {
     const w = (canvas.width = Math.round(canvas.clientWidth * ratio));
     const h = (canvas.height = Math.round(canvas.clientHeight * ratio));
     const view = projection(
-      arenaCamera(plan, seats[focus], w / h, overview, turn, tilt),
+      arenaCamera(plan, seats[focus], w / h, overview, turn, tilt, prefs.eye),
     );
+    let detail = details.get(focus);
     if (overview) {
       matrix = view;
       overviewMesh ??= arenaMesh(plan, seats, colors, unavailable, selection);
-    } else if (!detail || focusKey !== focus) {
-      focusKey = focus;
-      detail = arenaMesh(plan, seats, colors, unavailable, selection, focus);
+    } else if (!detail) {
+      const { people, impact } = audience(
+        plan,
+        seats,
+        focus,
+        unavailable,
+        prefs.mode,
+        prefs.eye,
+      );
+      detail = {
+        impact,
+        mesh: arenaMesh(
+          plan,
+          seats,
+          colors,
+          unavailable,
+          selection,
+          focus,
+          people,
+        ),
+      };
+      // Guarde só a câmera e a miniatura entre os quadros de uma rotação.
+      if (details.size >= 2) details.clear();
+      details.set(focus, detail);
     }
     const ctx = canvas.getContext("2d");
-    renderer(ctx, overview ? overviewMesh : detail, view);
+    renderer(ctx, overview ? overviewMesh : detail.mesh, view);
     if (overview) {
       const pt = screenPoint(position(seats[focus]), matrix, w, h);
       ctx.beginPath();
@@ -306,6 +419,7 @@ export function createArenaView(plan) {
       ctx.lineWidth = 2 * ratio;
       ctx.stroke();
     }
+    return overview ? undefined : detail.impact;
   }
   function pick(canvas, x, y) {
     if (!matrix) return;

@@ -161,6 +161,34 @@ try {
   ]);
   assert.equal(devices[0].currentUser.uid, devices[1].currentUser.uid);
   assert.notEqual(devices[0].currentUser.uid, devices[2].currentUser.uid);
+  for (const token of [undefined, sessions[0], "invalido"]) {
+    assert.equal((await api("profile", token)).status, 401);
+    assert.equal((await api("profile", token, { heightCm: 170 })).status, 401);
+  }
+  const readHeight = async (token) => {
+    const res = await api("profile", token);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("Cache-Control"), /no-store/);
+    return res.json();
+  };
+  assert.deepEqual(await readHeight(pc), { heightCm: null });
+  for (const input of [
+    {},
+    { heightCm: 89 },
+    { heightCm: 241 },
+    { heightCm: 170.5 },
+    { heightCm: "170" },
+    { heightCm: 165, owner: "outra" },
+  ])
+    assert.equal((await api("profile", pc, input)).status, 400);
+  assert.equal((await api("profile", pc, { heightCm: 154 })).status, 200);
+  assert.deepEqual(await readHeight(phone), { heightCm: 154 });
+  assert.deepEqual(await readHeight(otherUser), { heightCm: null });
+  assert.equal((await api("profile", phone, { heightCm: null })).status, 200);
+  assert.deepEqual(await readHeight(pc), { heightCm: null });
+  console.log(
+    "Altura opcional privada, sincronizada entre dispositivos e removível.",
+  );
   assert.equal((await api("orders", "invalido")).status, 401);
   const saved = await book(pc, 2, 110);
   assert.equal(saved.status, 201, "A reserva com login Google deve funcionar");

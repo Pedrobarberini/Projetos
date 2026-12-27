@@ -252,6 +252,18 @@ async function save(input) {
 }
 export async function runFirestore(operation, data) {
   switch (operation) {
+    case "profile": {
+      const ref = db
+        .collection("viewHeights")
+        .doc(Buffer.from(data.owner, "base64").toString("base64url"));
+      if (data.heightCm === undefined) {
+        const record = await ref.get();
+        return json({ heightCm: record.get("heightCm") ?? null });
+      }
+      if (data.heightCm === null) await ref.delete();
+      else await ref.set({ heightCm: data.heightCm });
+      return json({ heightCm: data.heightCm });
+    }
     case "catalog":
       return json(catalog(await program.get()).filter(active));
     case "adminEvents":
