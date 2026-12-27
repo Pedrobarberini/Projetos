@@ -227,6 +227,19 @@
                 </button>
               </div>
             </div>
+            <div id="seatBar" hidden>
+              <div aria-live="polite">
+                <strong id="seatName"></strong>
+                <small id="seatInfo"></small>
+              </div>
+              <button
+                id="seeStage"
+                aria-controls="scene"
+                aria-describedby="seatName"
+              >
+                <i data-lucide="eye"></i>Ver palco em 3D
+              </button>
+            </div>
             <div id="scene" hidden>
               <div class="viewbar">
                 <div class="modes" role="group" aria-label="Ângulo de visão">
@@ -243,10 +256,33 @@
                   <i data-lucide="maximize"></i>
                 </button>
               </div>
-              <canvas tabindex="0" aria-describedby="hint"></canvas>
+              <canvas tabindex="0" aria-describedby="hint viewWarning"></canvas>
               <div class="sceneFoot">
                 <small id="hint"></small>
-                <div id="controls"></div>
+                <div id="controls">
+                  <button aria-label="Cadeira anterior" id="prev">
+                    <i data-lucide="chevron-left"></i>
+                  </button>
+                  <span id="viewSeat" aria-live="polite"></span>
+                  <button aria-label="Próxima cadeira" id="next">
+                    <i data-lucide="chevron-right"></i>
+                  </button>
+                </div>
+              </div>
+              <div
+                id="viewWarning"
+                class="sight-note"
+                role="status"
+                hidden
+              ></div>
+              <div id="seatActions" hidden>
+                <button id="backToMap">
+                  <i data-lucide="arrow-left"></i>Voltar ao mapa
+                </button>
+                <button
+                  id="chooseSeat"
+                  aria-describedby="viewSeat viewWarning"
+                ></button>
               </div>
             </div>
             <footer></footer>

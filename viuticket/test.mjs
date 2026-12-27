@@ -100,6 +100,50 @@ try {
   await until(() => $("#status").hidden);
   assert.ok($("#buy").disabled);
   assert.equal($(".count").textContent, "0");
+  assert.ok($("#seatBar").hidden);
+  $("#depth").click();
+  assert.equal($("#overall").getAttribute("aria-pressed"), "true");
+  $("#flat").click();
+  function findSeat(code) {
+    $("#seatSearch").value = code;
+    $("#locate").dispatchEvent(
+      new window.Event("submit", { cancelable: true }),
+    );
+  }
+  function checkCamera(code) {
+    assert.equal($("#scene").hidden, false);
+    assert.equal($("#fromSeat").getAttribute("aria-pressed"), "true");
+    assert.equal(
+      $("#scene canvas").getAttribute("aria-label"),
+      "Vista da cadeira " + code,
+    );
+    assert.ok($("#viewSeat").textContent.includes(code));
+    assert.equal(window.location.pathname, "/evento/aurora-live-tour/lugares");
+  }
+  findSeat("F10");
+  assert.ok(!$("#seatBar").hidden);
+  assert.match($("#seatName").textContent, /F10 · Plateia A/);
+  $("#seeStage").click();
+  checkCamera("F10");
+  assert.equal($(".count").textContent, "0");
+  assert.ok($("#buy").disabled);
+  assert.match($("#chooseSeat").textContent, /Selecionar F10/);
+  $("#chooseSeat").click();
+  assert.equal($(".count").textContent, "1");
+  $("#next").click();
+  checkCamera("F11");
+  assert.equal($(".count").textContent, "1");
+  assert.match($(".preview").textContent, /F10/);
+  $("#prev").click();
+  checkCamera("F10");
+  assert.match($("#chooseSeat").textContent, /Remover F10/);
+  $("#chooseSeat").click();
+  $("#backToMap").click();
+  assert.equal($("#map").hidden, false);
+  assert.equal($('[data-i="109"]').getAttribute("aria-pressed"), "false");
+  assert.ok($("#buy").disabled);
+  $("#reset").click();
+  assert.ok($("#seatBar").hidden);
   $("#suggest").click();
   assert.match($("#suggestion").textContent, /F10, F11/);
   $("#quantity").value = "10";
@@ -118,7 +162,8 @@ try {
   assert.equal(theme.getAttribute("aria-checked"), "true");
   assert.equal(localStorage.getItem("viuticket.theme"), "jade");
   $("#depth").click();
-  assert.equal($("#scene").hidden, false);
+  checkCamera("F10");
+  $("#overall").click();
   assert.equal($("#overall").getAttribute("aria-pressed"), "true");
   $("#fromSeat").click();
   assert.equal(
@@ -138,6 +183,10 @@ try {
   assert.equal($("#scene").hidden, false);
   assert.match($("#controls").textContent, /F11/);
   assert.match($(".total").textContent, /480/);
+  $('.item [data-view="109"]').click();
+  checkCamera("F10");
+  $('.item [data-view="110"]').click();
+  checkCamera("F11");
   $("#flat").click();
   $("[data-remove]").click();
   assert.match($(".total").textContent, /240/);
@@ -146,6 +195,15 @@ try {
     new window.Event("change", { bubbles: true }),
   );
   assert.match($(".total").textContent, /120/);
+  findSeat("A1");
+  $("#seeStage").click();
+  checkCamera("A1");
+  assert.ok(!$('[data-remove="0"]'));
+  assert.match($(".total").textContent, /120/);
+  $(".preview").click();
+  checkCamera("F11");
+  $("#backToMap").click();
+  assert.equal($("aside select").value, ".5");
   $("#buy").click();
   assert.match($(".pass-seat").textContent, /Plateia A · F11/);
   assert.match($(".pass-seat").textContent, /Meia-entrada/);
@@ -185,6 +243,8 @@ try {
       new window.MouseEvent("click", { bubbles: true }),
     );
     assert.ok($('[data-remove="109"]'));
+    $("#seeStage").click();
+    checkCamera("F10");
     const other = await mf.dispatchFetch("https://worker.test/api/orders", {
       method: "POST",
       headers: {
@@ -199,7 +259,13 @@ try {
     });
     assert.equal(other.status, 201);
     window.dispatchEvent(new window.Event("focus"));
-    await until(() => !$('[data-i="109"]'));
+    await until(() => !document.querySelector('[data-remove="109"]'));
+    checkCamera("F10");
+    assert.ok($("#chooseSeat").disabled);
+    assert.equal($("#chooseSeat").textContent, "Indisponível");
+    $("#backToMap").click();
+    assert.equal($('[data-i="109"]'), null);
+    assert.ok($("#seatBar").hidden);
     assert.equal($('[data-remove="109"]'), null);
     assert.ok($("#buy").disabled);
     assert.match($("#statusText").textContent, /Outra pessoa reservou F10/);

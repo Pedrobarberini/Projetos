@@ -247,7 +247,7 @@ h1 {
 }
 .grid {
   display: grid;
-  grid-template-columns: 1fr 350px;
+  grid-template-columns: minmax(0, 1fr) 350px;
   gap: 22px;
   align-items: start;
   margin-bottom: 40px;
@@ -403,7 +403,68 @@ footer {
 b.dot {
   width: 11px;
   height: 11px;
+  flex-shrink: 0;
   border-radius: 50%;
+}
+#seatBar,
+#seatActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 20px;
+}
+#seatBar {
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+  border-top: 1px solid var(--line);
+}
+#seatBar > div {
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
+}
+#seatInfo {
+  display: block;
+  margin-top: 2px;
+}
+#seeStage,
+#chooseSeat {
+  min-height: 42px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--base);
+  font-weight: 800;
+}
+#seeStage:hover,
+#chooseSeat:hover {
+  filter: brightness(1.08);
+}
+#chooseSeat.in-cart {
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+#chooseSeat:disabled,
+#controls button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#backToMap,
+.seat-view {
+  min-height: 40px;
+  font-size: 13px;
+  color: var(--accent);
+}
+#backToMap:hover,
+.seat-view:hover {
+  text-decoration: underline;
+}
+.seat-view {
+  gap: 6px;
+}
+.seat-view svg.lucide {
+  width: 16px;
 }
 .preview {
   width: 100%;
@@ -431,9 +492,11 @@ canvas {
 #scene {
   margin-top: 16px;
   touch-action: auto;
+  scroll-margin: 12px;
 }
 #scene canvas {
   aspect-ratio: 1.68;
+  max-height: 60svh;
   height: auto;
   cursor: grab;
   touch-action: none;
@@ -459,6 +522,15 @@ canvas {
   gap: 8px;
   justify-content: space-between;
 }
+.sceneFoot {
+  gap: 16px;
+}
+#scene #viewWarning {
+  margin: 0 20px 4px;
+}
+#seatActions {
+  padding-top: 4px;
+}
 .viewbar {
   padding-top: 0;
 }
@@ -472,10 +544,23 @@ canvas {
 }
 #controls span {
   font-weight: 700;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#controls {
+  flex-shrink: 0;
+  max-width: min(55%, 320px);
 }
 #controls button {
   color: var(--text);
-  font-size: 16px;
+  min-height: 44px;
+}
+#controls button:enabled:hover {
+  color: var(--accent);
+}
+#controls button svg.lucide {
+  flex-shrink: 0;
 }
 .modes {
   padding: 3px;
@@ -497,6 +582,13 @@ canvas {
 @media (max-width: 720px) {
   .sceneFoot {
     flex-direction: column-reverse;
+    gap: 8px;
+    text-align: center;
+  }
+  #controls {
+    max-width: 100%;
+    width: 100%;
+    justify-content: space-between;
   }
   #scene canvas {
     aspect-ratio: 1.1;
@@ -543,8 +635,12 @@ p {
   color: var(--text);
   background: color-mix(in srgb, #ff984c 17%, var(--card));
 }
-.item .row + .row {
-  margin-top: 9px;
+.item .row strong {
+  overflow-wrap: anywhere;
+}
+.item [data-remove] {
+  min-width: 32px;
+  min-height: 32px;
 }
 select,
 input,
@@ -849,7 +945,7 @@ dialog h2 {
     background: var(--panel);
   }
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .preview {
     height: 190px;
@@ -923,6 +1019,25 @@ dialog h2 {
   }
   #scene {
     margin-top: 0;
+  }
+  #seatBar,
+  #seatActions {
+    padding: 10px 14px;
+  }
+  #seatBar > div {
+    flex-basis: 108px;
+  }
+  #seeStage,
+  #chooseSeat {
+    padding: 9px 12px;
+    font-size: 13px;
+    flex-grow: 1;
+  }
+  #seatActions {
+    padding-top: 0;
+  }
+  #backToMap {
+    flex-grow: 1;
   }
   .tabs,
   .tabs button {

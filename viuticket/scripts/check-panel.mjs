@@ -317,10 +317,41 @@ export async function checkPanel(origin, manager, customer, arena) {
       );
       assert.match($("#mapTip").textContent, /Superior.*Visão obstruída/);
       assert.ok($('#plot [data-sight="2"]'));
+      // O empacotamento de teste remove os imports de CSS. Restaure a paleta
+      // usada pela câmera do cliente e confira a renderização sem WebGL.
+      const style = document.createElement("style");
+      style.textContent = await readFile("style.css", "utf8");
+      document.head.appendChild(style);
+      const canvas = $("#scene canvas");
+      const pixels = createCanvas(350, 318);
+      Object.defineProperties(canvas, {
+        clientWidth: { get: () => ($("#scene").hidden ? 0 : pixels.width) },
+        clientHeight: { value: pixels.height },
+        getContext: { value: () => pixels.getContext("2d") },
+      });
+      $("#seeStage").click();
+      assert.match(canvas.getAttribute("aria-label"), /L20/);
+      assert.equal($("#viewWarning").hidden, false);
+      assert.match($("#viewWarning").textContent, /Visão obstruída/);
+      assert.ok($("#buy").disabled);
+      assert.ok(!$("#chooseSeat").disabled);
+      assert.equal(canvas.width, pixels.width);
+      assert.equal(
+        pixels.getContext("2d").getImageData(175, 159, 1, 1).data[3],
+        255,
+      );
+      const fromL20 = pixels.toBuffer("image/png");
+      $("#prev").click();
+      assert.match(canvas.getAttribute("aria-label"), /L19/);
+      assert.ok(!pixels.toBuffer("image/png").equals(fromL20));
+      $("#backToMap").click();
       $('[data-i="238"]').dispatchEvent(
         new window.MouseEvent("click", { bubbles: true }),
       );
       assert.match($("aside").textContent, /Visão obstruída/);
+      $('.item [data-view="238"]').click();
+      assert.match(canvas.getAttribute("aria-label"), /L19/);
+      assert.ok(!$("#viewWarning").hidden);
       $("#buy").click();
       assert.match($(".pass-seat").textContent, /Visão obstruída/);
       $("#confirm").click();
@@ -380,12 +411,20 @@ export async function checkPanel(origin, manager, customer, arena) {
       assert.match($("#mapTip").textContent, /inexistente/);
       search(seatName(arena, 120123));
       assert.match($("#mapTip").textContent, /Indisponível/);
+      assert.ok($("#seatBar").hidden);
       const code = seatName(arena, 159999);
       search(code);
       assert.ok(document.querySelectorAll("#plot circle").length < 500);
       const last = $('[data-i="159999"]');
       assert.equal(last.getAttribute("aria-label"), code);
       last.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+      $("#seeStage").click();
+      assert.equal(
+        $("#scene canvas").getAttribute("aria-label"),
+        "Vista da cadeira " + code,
+      );
+      $("#backToMap").click();
+      assert.equal($('[data-i="159999"]').getAttribute("aria-pressed"), "true");
       $("#buy").click();
       assert.ok(
         $(".pass-seat").textContent.includes("Arquibancada 4 · " + code),

@@ -33,7 +33,14 @@ import {
   ChevronRight,
   Search,
 } from "lucide";
-import { makePlan, makeSeats, frame, floorSVG, middleSeat } from "./floor.js";
+import {
+  makePlan,
+  makeSeats,
+  frame,
+  floorSVG,
+  middleSeat,
+  visible,
+} from "./floor.js";
 import { visibility, warnings } from "./sight.js";
 import { seatIndex, rowLabel } from "./functions/layout.js";
 import { createArenaView } from "./arena-view.js";
@@ -161,8 +168,13 @@ const unavailable = (i) =>
     : historyList.some((o) => o.show === show && o.ids.includes(i)));
 function cleanCart() {
   for (let i of cart.keys()) if (unavailable(i)) cart.delete(i);
-  if (!seats[focus] || unavailable(focus))
-    focus = seats.find((s) => !unavailable(s.i))?.i ?? 0;
+  // Se alguém ocupar o lugar em exibição, avise sem trocar a câmera por outra.
+  if (view && !overview && seats[focus]) return;
+  if (!seats[focus] || unavailable(focus)) {
+    focus =
+      cart.keys().next().value ?? seats.find((s) => !unavailable(s.i))?.i ?? 0;
+    angle = tilt = 0;
+  }
 }
 cleanCart();
 function sightNote(i, markup = false) {
@@ -171,6 +183,64 @@ function sightNote(i, markup = false) {
   return markup
     ? `<small class="sight-note" role="status">⚠ ${text} · estimativa</small>`
     : " · " + text;
+}
+// A cadeira em observação pode estar fora do pedido, por exemplo após uma busca.
+function selectedSeat() {
+  return cart.has(focus) ? focus : cart.keys().next().value;
+}
+function mapChoice() {
+  if (target == null) return selectedSeat();
+  return unavailable(target) ? undefined : target;
+}
+function showSeatBar() {
+  const i = mapChoice();
+  $("#seatBar").hidden = view || i == null;
+  if (view || i == null) return;
+  const s = seats[i];
+  $("#seatName").textContent = s.id + " · " + currentEvent.sectors[s.zone].name;
+  $("#seatInfo").textContent =
+    (cart.has(i)
+      ? "No pedido · " + money(cost(i))
+      : "Inteira · " + money(prices[s.zone])) + sightNote(i);
+}
+function updateScene(remaining) {
+  const s = seats[focus],
+    inCart = cart.has(focus);
+  const compare = inCart && cart.size > 1;
+  sceneCanvas.setAttribute(
+    "aria-label",
+    overview ? "Vista geral do auditório" : "Vista da cadeira " + s.id,
+  );
+  $("#overall").setAttribute("aria-pressed", String(overview));
+  $("#fromSeat").setAttribute("aria-pressed", String(!overview));
+  $("#viewSeat").textContent = currentEvent.sectors[s.zone].name + " · " + s.id;
+  const taken = unavailable(focus);
+  $("#prev").disabled = $("#next").disabled =
+    !ready || remaining < (taken ? 1 : 2);
+  $("#hint").textContent = overview
+    ? seats.length > 1000
+      ? "Toque para aproximar no mapa 2D ou arraste para girar."
+      : "Toque para selecionar ou arraste para girar."
+    : "Vista estimada. Arraste para olhar ao redor. " +
+      (compare
+        ? "Use as setas para comparar os lugares do pedido."
+        : "Use as setas para ver outros lugares livres.");
+  const warning = !overview && warnings[visibility(plan, s)];
+  $("#viewWarning").hidden = !warning;
+  $("#viewWarning").textContent = warning
+    ? "⚠ " + warning + " · estimativa da planta"
+    : "";
+  $("#seatActions").hidden = overview;
+  const choose = $("#chooseSeat");
+  choose.disabled = !ready || pending || taken;
+  choose.textContent = !ready
+    ? "Consultando lugares…"
+    : taken
+      ? "Indisponível"
+      : inCart
+        ? "Remover " + s.id + " do pedido"
+        : "Selecionar " + s.id + " · " + money(prices[s.zone]);
+  choose.classList.toggle("in-cart", inCart);
 }
 function render() {
   if ($("#booking").hidden) return;
@@ -215,69 +285,37 @@ function render() {
   $("#flat").setAttribute("aria-pressed", String(!view));
   $("#navigationMap").hidden = view;
   if (!view) drawMap();
+  else $("#seatBar").hidden = true;
   $("footer").innerHTML = labels
     .map(
       (l, i) =>
         `<span><b class="dot" style="background:${colors[i]}"></b>${i < sectors.length ? i + 1 + " · " : ""}${l}${prices[i] !== undefined ? " · " + money(prices[i]) : ""}</span>`,
     )
     .join("");
-  if (cart.size && !cart.has(focus)) focus = [...cart.keys()][0];
   if (plan.obstacles?.length)
     $("footer").insertAdjacentHTML(
       "beforeend",
       '<span><b class="view-ring partial"></b>Visão parcial</span><span><b class="view-ring"></b>Visão obstruída</span>',
     );
-  $("#scene canvas").setAttribute(
-    "aria-label",
-    overview
-      ? "Vista geral do auditório"
-      : "Vista da cadeira " + seats[focus].id,
-  );
-  $("#overall").setAttribute("aria-pressed", String(overview));
-  $("#fromSeat").setAttribute("aria-pressed", String(!overview));
-  $("#controls").innerHTML =
-    '<button aria-label="Cadeira anterior" id="prev">❮</button><span aria-live="polite">' +
-    labels[seats[focus].zone] +
-    " · " +
-    seats[focus].id +
-    '</span><button aria-label="Próxima cadeira" id="next">❯</button>';
-  $("#hint").textContent = overview
-    ? seats.length > 1000
-      ? "Toque para aproximar no mapa 2D ou arraste para girar."
-      : "Toque para selecionar ou arraste para girar."
-    : "Vista estimada" + sightNote(focus) + ". Arraste para olhar ao redor.";
-  for (let dir of [-1, 1])
-    $(dir < 0 ? "#prev" : "#next").onclick = () => {
-      if (cart.size) {
-        const a = [...cart.keys()];
-        focus = a[(a.indexOf(focus) + dir + a.length) % a.length];
-      } else {
-        let next = focus;
-        do {
-          next = (next + dir + seats.length) % seats.length;
-        } while (next !== focus && unavailable(next));
-        focus = next;
-      }
-      angle = tilt = 0;
-      render();
-    };
+  if (view) updateScene(remaining);
+  const preview = selectedSeat();
   $("aside").innerHTML =
-    `<div class="row"><h2>Seu pedido</h2><strong class="count">${cart.size}</strong></div><button class="preview"><canvas></canvas><span>${icon("eye")} Vista 3D • ${seats[focus].id}</span></button>` +
+    `<div class="row"><h2>Seu pedido</h2><strong class="count">${cart.size}</strong></div>` +
+    (preview == null
+      ? ""
+      : `<button class="preview" data-view="${preview}"><canvas></canvas><span>${icon("eye")} Vista 3D • ${seats[preview].id}</span></button>`) +
     ([...cart.keys()]
       .map(
         (i) =>
-          `<div class="item"><div class="row"><span><b class="dot" style="background:${colors[seats[i].zone]}"></b><strong>${labels[seats[i].zone]} · ${seats[i].id}</strong></span><button aria-label="Remover ${seats[i].id}" data-remove="${i}">${icon("trash-2")}</button></div>${sightNote(i, true)}<div class="row"><select aria-label="Tipo ${seats[i].id}" data-price="${i}"><option value="1">Inteira</option><option value=".5" ${cart.get(i) == 0.5 ? "selected" : ""}>Meia-entrada</option></select><strong>${money(cost(i))}</strong></div></div>`,
+          `<div class="item"><div class="row"><span><b class="dot" style="background:${colors[seats[i].zone]}"></b><strong>${labels[seats[i].zone]} · ${seats[i].id}</strong></span><button aria-label="Remover ${seats[i].id}" data-remove="${i}">${icon("trash-2")}</button></div>${sightNote(i, true)}<button class="seat-view" data-view="${i}" aria-label="Ver palco em 3D da cadeira ${seats[i].id}">${icon("eye")} Ver palco em 3D</button><div class="row"><select aria-label="Tipo ${seats[i].id}" data-price="${i}"><option value="1">Inteira</option><option value=".5" ${cart.get(i) == 0.5 ? "selected" : ""}>Meia-entrada</option></select><strong>${money(cost(i))}</strong></div></div>`,
       )
-      .join("") || "<p>Selecione uma cadeira no mapa para começar.</p>") +
+      .join("") ||
+      "<p>Selecione uma cadeira no mapa ou busque o código para ver o palco em 3D antes de reservar.</p>") +
     `<div class="row total" aria-live="polite"><b>Total simulado</b><strong>${money(total())}</strong></div>` +
     (api
       ? `<p>Os lugares ficam reservados por ${holdMinutes} minutos após a confirmação. Não há cobrança.</p>`
       : "") +
     `<button class="cta" id="buy" ${cart.size && ready && !pending && !authLoading ? "" : "disabled"}>Revisar pedido ${icon("arrow-right")}</button>`;
-  $(".preview").onclick = () => {
-    setView(false);
-    $("article").scrollIntoView({ block: "nearest" });
-  };
   $("#buy").onclick = checkout;
   icons();
   updateVenue();
@@ -290,17 +328,22 @@ function toggle(i) {
       "Limite por pedido",
       "<p>Selecione até " + maxSeats + " lugares por vez.</p>",
     );
-  if (cart.has(i)) cart.delete(i);
-  else {
+  if (cart.has(i)) {
+    cart.delete(i);
+    if (!view || overview) {
+      if (focus === i) focus = selectedSeat() ?? i;
+      if (target === i) target = selectedSeat();
+    }
+  } else {
     cart.set(i, 1);
-    if (plan.obstacles?.length) target = i;
-    focus = i;
+    target = focus = i;
   }
   if (!view || !overview) angle = tilt = 0;
   render();
 }
 document.onclick = (e) => {
-  let d = e.target.closest("[data-i],[data-remove]")?.dataset;
+  const d = e.target.closest("[data-i],[data-remove],[data-view]")?.dataset;
+  if (d?.view != null) return seeStage(+d.view);
   if (d) toggle(+(d.i ?? d.remove));
 };
 document.onkeydown = (e) => {
@@ -319,8 +362,16 @@ $("aside").onchange = (e) => {
   });
 };
 $("#flat").onclick = () => {
+  if (!view) return;
+  const locate = !overview;
   view = false;
+  if (locate) {
+    target = focus;
+    if ($("#seatSearch").value) $("#seatSearch").value = seats[focus].id;
+  }
   render();
+  if (locate && (!visible(seats[focus], viewport, -0.4) || !$("#plot .seat")))
+    reveal(focus);
 };
 function setView(general) {
   overview = general;
@@ -328,9 +379,45 @@ function setView(general) {
   angle = tilt = 0;
   render();
 }
-$("#depth").onclick = () => setView(true);
+function seeStage(i) {
+  if (i == null || unavailable(i)) return;
+  focus = i;
+  setView(false);
+  sceneCanvas.focus({ preventScroll: true });
+  $("#scene").scrollIntoView({ block: "nearest" });
+}
+$("#seeStage").onclick = () => seeStage(mapChoice());
+$("#depth").onclick = () => {
+  if (view) return;
+  const i = mapChoice();
+  if (i == null) setView(true);
+  else seeStage(i);
+};
 $("#overall").onclick = () => setView(true);
 $("#fromSeat").onclick = () => setView(false);
+$("#chooseSeat").onclick = () => toggle(focus);
+$("#backToMap").onclick = () => {
+  $("#flat").click();
+  const seat = $('#plot [data-i="' + focus + '"]') ?? $("#flat");
+  seat.focus({ preventScroll: true });
+  $("#map").scrollIntoView({ block: "nearest" });
+};
+for (const dir of [-1, 1]) {
+  $(dir < 0 ? "#prev" : "#next").onclick = () => {
+    if (cart.size > 1 && cart.has(focus)) {
+      const a = [...cart.keys()];
+      focus = a[(a.indexOf(focus) + dir + a.length) % a.length];
+    } else {
+      let next = focus;
+      do {
+        next = (next + dir + seats.length) % seats.length;
+      } while (next !== focus && unavailable(next));
+      focus = next;
+    }
+    angle = tilt = 0;
+    render();
+  };
+}
 $("#centerView").onclick = () => {
   angle = tilt = 0;
   draw();
@@ -363,7 +450,8 @@ function drawMap() {
       " · " +
       (unavailable(target)
         ? "Indisponível"
-        : money(prices[current.zone]) + sightNote(target))
+        : money(cart.has(target) ? cost(target) : prices[current.zone]) +
+          sightNote(target))
     : viewport.w > 48
       ? "Toque em uma área ou escolha um setor para ver as cadeiras."
       : scale > 1
@@ -371,6 +459,7 @@ function drawMap() {
         : "Toque em uma cadeira ou use + para ampliar.";
   $("#minus").disabled = scale === 1;
   $("#plus").disabled = scale >= Math.max(2, base.w / 9);
+  showSeatBar();
 }
 function reveal(i) {
   const s = seats[i];
@@ -385,13 +474,13 @@ $("#locate").onsubmit = (e) => {
   e.preventDefault();
   const i = seatIndex(currentEvent, $("#seatSearch").value);
   if (i < 0) {
+    target = undefined;
+    drawMap();
     $("#mapTip").textContent =
       "Cadeira inexistente neste mapa. Use a letra da fileira e o número, como A10.";
     return;
   }
-  if (!cart.size && !unavailable(i)) focus = i;
   reveal(i);
-  render();
 };
 $("#sectorPicker").onchange = (e) => {
   if (e.target.value === "") return $("#reset").click();
@@ -606,7 +695,7 @@ $("#suggest").onclick = () => {
 $("#help").onclick = () =>
   modal(
     "Como escolher",
-    "<p>Toque nas cadeiras coloridas para selecionar ou remover. Escolha um setor ou busque o código da cadeira, como AA15. Use + e arraste o mapa para explorar. Na vista geral 3D, toque para escolher uma cadeira ou aproximar a região no mapa de eventos grandes. Use “Da cadeira” para olhar ao redor e as setas para comparar os assentos. Centralizar devolve a vista ao palco.</p><p>Mapa fictício e vista estimada. A meia-entrada custa 50% do valor.</p>",
+    "<p>Toque nas cadeiras coloridas para selecionar ou remover. Escolha um setor ou busque um código, como AA15. Use + e arraste o mapa para explorar.</p><p>Toque em “Ver palco em 3D” no mapa ou no pedido. Arraste para olhar ao redor e use as setas para comparar os lugares. Centralizar devolve a vista ao palco.</p><p>A vista é uma estimativa da planta. Só a confirmação do pedido reserva os lugares. A meia-entrada custa 50% do valor.</p>",
   );
 function updateUser(next) {
   if (next?.uid !== user?.uid) {
@@ -1036,7 +1125,9 @@ function draw(moving = false) {
   if (!venue || $("#booking").hidden) return;
   if (view)
     venue.draw(sceneCanvas, focus, cart, overview, angle, tilt, false, moving);
-  if (!moving) venue.draw($(".preview canvas"), focus, cart, false, 0, 0, true);
+  const preview = $(".preview canvas");
+  if (!moving && preview)
+    venue.draw(preview, selectedSeat(), cart, false, 0, 0, true);
 }
 window.onresize = () => {
   drawMap();
@@ -1086,9 +1177,10 @@ async function initialize() {
         .concat("var(--accent)", "var(--off)");
       plan = makePlan(event);
       seats = makeSeats(plan);
-      legacySeats = event.sectors.every((s) => s.end !== undefined)
-        ? demoSeats.map((s) => ({ ...s, zone: seats[s.i].zone }))
-        : null;
+      legacySeats =
+        !event.drawing && event.sectors.every((s) => s.end !== undefined)
+          ? demoSeats.map((s) => ({ ...s, zone: seats[s.i].zone }))
+          : null;
       venue = null;
       $("#sectorPicker").innerHTML =
         '<option value="">Mapa completo</option>' +

@@ -61,7 +61,11 @@ O primeiro acesso usa o tema escuro Estreia, mesmo em dispositivos configurados 
 
 ## Visão 3D
 
-Em **Vista geral**, toque para selecionar ou retirar uma poltrona. Arraste para girar e inclinar a planta. Em **Da cadeira**, a câmera fica na posição da poltrona atual. O minimapa indica a posição e o campo de visão. Use as setas para comparar as cadeiras do pedido ou, com o carrinho vazio, percorrer as disponíveis. O botão de centralização ou a tecla Home restaura a direção inicial. A miniatura no pedido abre a vista da cadeira diretamente.
+Na página de lugares, selecione uma cadeira no mapa ou busque pelo código e toque em **Ver palco em 3D**. A busca permite ver o palco sem adicionar a cadeira ao pedido. Cada lugar no pedido também tem um atalho para sua própria vista. A aba **Visão 3D** abre a cadeira em destaque ou, sem destaque nem seleção, a vista geral.
+
+Arraste a cena ou use as teclas de direção para olhar ao redor. Centralizar ou a tecla Home volta a apontar para o palco. As setas ao lado do código comparam as cadeiras do pedido quando há duas ou mais selecionadas e a câmera está em uma delas. Nas demais situações, percorrem os lugares livres. Em **Vista geral**, arraste para girar e inclinar a planta.
+
+A vista é uma estimativa com base no mapa, nas alturas e nas estruturas cadastradas. Os alertas de obstrução aparecem junto à cena. É possível adicionar ou remover a cadeira sem sair do 3D. Só a confirmação do pedido cria uma reserva. Se outra pessoa ocupar o lugar durante a prévia, o botão passa a indicar **Indisponível**.
 
 A cena usa uma malha tridimensional com teste de profundidade. Em dispositivos sem WebGL 2, o navegador renderiza a mesma geometria por software. O cenário e as medidas verticais são ilustrativos.
 
