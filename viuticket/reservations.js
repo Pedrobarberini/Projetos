@@ -7,27 +7,6 @@ import { orderSight } from "./floor.js";
 const eventOf = (o) => o.event ?? initial[o.show];
 const seatNames = (o) => o.ids.map((i) => seatName(eventOf(o), i)).join(", ");
 
-// A planta tem corredores entre os blocos. Não junte lugares separados por um deles.
-export function suggestSeats(layout, zone, count, unavailable) {
-  let best = [],
-    distance = Infinity;
-  for (const first of layout) {
-    if (first.zone !== zone) continue;
-    const last = layout[first.i + count - 1];
-    if (!last || last.r !== first.r || last.x - first.x > count - 1 + 0.01)
-      continue;
-    const center = Math.abs((first.x + last.x) / 2);
-    if (center >= distance) continue;
-    let i = first.i;
-    while (i <= last.i && !unavailable(i)) i++;
-    if (i <= last.i) continue;
-    best = Array.from({ length: count }, (_, j) => first.i + j);
-    distance = center;
-    if (!distance) break;
-  }
-  return best;
-}
-
 function eventHeading(o) {
   const event = eventOf(o);
   return `<div class="pass-head"><img src="${program.find((e) => e.id === o.show)?.cover ?? defaultCover(o.show)}" alt="">

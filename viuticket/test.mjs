@@ -163,15 +163,54 @@ try {
   $("#reset").click();
   assert.ok($("#seatBar").hidden);
   $("#suggest").click();
-  assert.match($("#suggestion").textContent, /F10, F11/);
+  await until(() => $(".recommendation"));
+  assert.equal($("#zone").value, "-1");
+  assert.equal($("#quantity").value, "1");
+  assert.equal(document.querySelectorAll(".recommendation").length, 3);
+  $("#suggestHeight").open = true;
+  $("#heightCm").value = "1,55";
+  $("#saveHeight").click();
+  await until(
+    () =>
+      $(".recommendation") &&
+      $("#heightSummary").textContent.includes("155 cm"),
+  );
+  $("#fullAudience").click();
+  await until(
+    () =>
+      $(".recommendation") &&
+      $("#searchInfo").textContent.includes("lotação máxima"),
+  );
+  const checkId = $(".rec-title strong").textContent;
+  $("#previewSuggestion").click();
+  await until(() => !$("dialog").open);
+  checkCamera(checkId);
+  assert.equal($("#audienceMode").value, "full");
+  assert.equal($(".count").textContent, "0");
+  $("#backToMap").click();
+  $("#reset").click();
+  $("#suggest").click();
+  await until(() => $(".recommendation"));
+  $("#fullAudience").click();
+  $("#suggestHeight").open = true;
+  $("#resetHeight").click();
+  $("#zone").value = "1";
+  $("#zone").dispatchEvent(new window.Event("change"));
   $("#quantity").value = "10";
   $("#quantity").dispatchEvent(new window.Event("change"));
+  await until(() =>
+    $("#bestMessage").textContent.includes("Não há lugares juntos"),
+  );
   assert.ok($("#acceptSuggestion").disabled);
   $("#quantity").value = "2";
   $("#quantity").dispatchEvent(new window.Event("change"));
+  await until(() => !$("#acceptSuggestion").disabled);
+  assert.match($(".rec-title").textContent, /G10, G11/);
   $("#acceptSuggestion").click();
+  await until(() => !$("dialog").open);
   assert.ok(!$("#buy").disabled);
   assert.match($(".total").textContent, /480/);
+  assert.ok($('[data-remove="129"]') && $('[data-remove="130"]'));
   const theme = $("#theme");
   assert.equal(document.documentElement.dataset.theme, "estreia");
   assert.equal(theme.getAttribute("aria-checked"), "false");
@@ -180,18 +219,18 @@ try {
   assert.equal(theme.getAttribute("aria-checked"), "true");
   assert.equal(localStorage.getItem("viuticket.theme"), "jade");
   $("#depth").click();
-  checkCamera("F10");
+  checkCamera("G10");
   $("#overall").click();
   assert.equal($("#overall").getAttribute("aria-pressed"), "true");
   $("#fromSeat").click();
   assert.equal(
     $("#scene canvas").getAttribute("aria-label"),
-    "Vista da cadeira F10",
+    "Vista da cadeira G10",
   );
   $("#prev").click();
   assert.equal(
     $("#scene canvas").getAttribute("aria-label"),
-    "Vista da cadeira F11",
+    "Vista da cadeira G11",
   );
   $("#overall").click();
   $("#centerView").click();
@@ -199,12 +238,12 @@ try {
   assert.equal(document.documentElement.dataset.theme, "estreia");
   assert.equal(localStorage.getItem("viuticket.theme"), "estreia");
   assert.equal($("#scene").hidden, false);
-  assert.match($("#controls").textContent, /F11/);
+  assert.match($("#controls").textContent, /G11/);
   assert.match($(".total").textContent, /480/);
-  $('.item [data-view="109"]').click();
-  checkCamera("F10");
-  $('.item [data-view="110"]').click();
-  checkCamera("F11");
+  $('.item [data-view="129"]').click();
+  checkCamera("G10");
+  $('.item [data-view="130"]').click();
+  checkCamera("G11");
   $("#flat").click();
   $("[data-remove]").click();
   assert.match($(".total").textContent, /240/);
@@ -219,11 +258,11 @@ try {
   assert.ok(!$('[data-remove="0"]'));
   assert.match($(".total").textContent, /120/);
   $(".preview").click();
-  checkCamera("F11");
+  checkCamera("G11");
   $("#backToMap").click();
   assert.equal($("aside select").value, ".5");
   $("#buy").click();
-  assert.match($(".pass-seat").textContent, /Plateia A · F11/);
+  assert.match($(".pass-seat").textContent, /Plateia A · G11/);
   assert.match($(".pass-seat").textContent, /Meia-entrada/);
   $("#editOrder").click();
   assert.equal($("dialog").open, false);
@@ -239,7 +278,7 @@ try {
     assert.match(code, /VT-[A-F0-9]{8}/);
     $("#toOrders").click();
     await until(() => $("[data-proof]"));
-    assert.match($("#body").textContent, /F11/);
+    assert.match($("#body").textContent, /G11/);
     assert.match($("#body").textContent, /120/);
     assert.equal(localStorage.getItem("viuticketDemo"), null);
     $("[data-proof]").click();
@@ -255,6 +294,36 @@ try {
     $("#reopenMap").click();
     await until(() => $("#status").hidden);
     assert.equal($("dialog").open, false);
+
+    // Uma sugestão ficou indisponível enquanto o diálogo estava aberto.
+    $("#suggest").click();
+    await until(() => $(".recommendation"));
+    $("#zone").value = "2";
+    $("#zone").dispatchEvent(new window.Event("change"));
+    await until(() => !$("#acceptSuggestion").disabled);
+    const previous = $(".rec-title strong").textContent;
+    const match = /^([A-L])(\d+)$/.exec(previous);
+    const seat = (match[1].charCodeAt(0) - 65) * 20 + Number(match[2]) - 1;
+    const reserved = await mf.dispatchFetch("https://worker.test/api/orders", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + crypto.randomUUID(),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        show: 0,
+        items: [{ seat, rate: 1 }],
+      }),
+    });
+    assert.equal(reserved.status, 201);
+    $("#acceptSuggestion").click();
+    await until(() =>
+      $("#bestMessage")?.textContent.includes("ocupação mudou"),
+    );
+    assert.equal($(".count").textContent, "0");
+    assert.notEqual($(".rec-title strong").textContent, previous);
+    $("#close").click();
 
     // Outra sessão reserva F10 enquanto ela ainda está no carrinho local.
     $('[data-i="109"]').dispatchEvent(
@@ -318,10 +387,10 @@ try {
     assert.equal(JSON.parse(localStorage.viuticketDemo)[0].total, 120);
     $("#toOrders").click();
     $("[data-proof]").click();
-    assert.match($(".proof").textContent, /F11/);
+    assert.match($(".proof").textContent, /G11/);
     assert.equal($(".pass-status"), null);
   }
-  assert.equal($('[data-i="110"]'), null);
+  assert.equal($('[data-i="130"]'), null);
   $("#back").click();
   assert.equal(window.location.pathname, "/eventos");
   assert.equal($("#agenda").hidden, false);
@@ -331,7 +400,7 @@ try {
   await until(() => $("#status").hidden);
   assert.equal($("#bookingTitle").textContent, "Festival Neon");
   assert.equal($(".count").textContent, "0");
-  assert.ok($('[data-i="110"]'));
+  assert.ok($('[data-i="130"]'));
   $("#brand").click();
   assert.equal($("#agenda").hidden, false);
   console.log(

@@ -103,6 +103,7 @@ export function viewer(changed) {
       syncForm();
       if (!saved) {
         if (form === activeForm) input.value = value ?? "";
+        changed();
         return;
       }
       changed();
@@ -122,5 +123,5 @@ export function viewer(changed) {
     };
     form.querySelector("#resetHeight").onclick = () => save(null);
   }
-  return { switchUser, attach, eye, label };
+  return { switchUser, attach, eye, label, loading: () => busy };
 }

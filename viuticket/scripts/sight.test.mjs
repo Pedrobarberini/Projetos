@@ -8,7 +8,13 @@ import { arenaMesh, arenaCamera } from "../arena-view.js";
 import { software } from "../raster.js";
 import { projection } from "../venue.js";
 import { visibility, intercept, projectObstacle } from "../sight.js";
-import { audience, seatedEye, drawAudience } from "../audience.js";
+import {
+  audience,
+  seatedEye,
+  drawAudience,
+  indexAudience,
+} from "../audience.js";
+import { suggestSeats } from "../recommendations.js";
 import { builder } from "../auditorium.js";
 import { positions, cameraFor } from "../venue.js";
 import { seats as demo } from "../functions/catalog.js";
@@ -40,6 +46,104 @@ const wall = {
   height: 4,
 };
 const pillar = { kind: "pillar", x: 400, y: 160, size: 60, base: 0, height: 4 };
+test("Sugestões reagem à altura, ao público e às estruturas sem ocultar o único lugar livre", async () => {
+  const rank = async (obstacles, cm, occupied = () => false) => {
+    const plan = makePlan(event(obstacles)),
+      seats = makeSeats(plan);
+    const results = await suggestSeats({
+      plan,
+      seats,
+      eye: seatedEye(cm),
+      unavailable: occupied,
+    });
+    for (const { items } of results)
+      for (const s of items) {
+        assert.ok(!occupied(s.i));
+        assert.equal(
+          s.structure,
+          visibility(plan, seats[s.i], undefined, seatedEye(cm)),
+        );
+      }
+    return results.map((g) => g.items[0]);
+  };
+  const [best] = await rank([], 140);
+  assert.equal(best.i, 94);
+  const [short] = await rank([], 140, (i) => i === 10);
+  const [tall] = await rank([], 220, (i) => i === 10);
+  assert.notEqual(short.i, best.i);
+  assert.equal(tall.i, best.i);
+  const [side] = await rank([pillar], 140);
+  assert.notEqual(side.i, best.i);
+  assert.equal(side.severity, 0);
+  const [limited] = await rank([pillar], 140, (i) => i !== best.i);
+  assert.deepEqual(limited.causes, ["Pilar 1"]);
+  assert.ok(limited.severity > 0);
+  const [blocked] = await rank([wall], 140);
+  assert.deepEqual(blocked.causes, ["Parede 1"]);
+  assert.equal(blocked.severity, 3);
+  assert.deepEqual(await rank([], 140, () => true), []);
+});
+test("Grupos preservam a fileira, o setor e o corredor e não repetem cadeiras", async () => {
+  const plan = makePlan({
+      stage: "left",
+      sectors: [
+        { rows: 2, columns: 20 },
+        { rows: 3, columns: 20 },
+      ],
+    }),
+    seats = makeSeats(plan);
+  const available = new Set([
+    4, 5, 19, 20, 39, 40, 41, 42, 51, 52, 73, 74, 80, 81,
+  ]);
+  const rank = (zone) =>
+    suggestSeats({
+      plan,
+      seats,
+      zone,
+      count: 2,
+      unavailable: (i) => !available.has(i),
+    });
+  assert.deepEqual(await rank(0), []);
+  const groups = await rank(1);
+  assert.equal(groups.length, 3);
+  const unique = new Set();
+  for (const { items, zone } of groups) {
+    assert.equal(zone, 1);
+    const [a, b] = items.map((s) => seats[s.i]);
+    assert.equal(a.r, b.r);
+    assert.equal(b.x - a.x, 1);
+    for (const { i } of items) {
+      assert.ok(available.has(i));
+      unique.add(i);
+    }
+  }
+  assert.equal(unique.size, 6);
+});
+test("A busca usa a mesma obstrução pelo público da câmera em plantas grandes, centrais e antigas", () => {
+  const eye = seatedEye(148);
+  for (const stage of ["top", "left", "center", "drawing", "legacy"]) {
+    const plan =
+      stage === "legacy"
+        ? null
+        : makePlan(
+            stage === "drawing"
+              ? event([pillar])
+              : { stage, sectors: [{ rows: 37, columns: 40 }] },
+          );
+    const seats = plan ? makeSeats(plan) : positions(demo);
+    const occupied = (i) => i % 3 !== 0;
+    const lookup = indexAudience(plan, seats, eye);
+    for (const s of seats) if (occupied(s.i)) lookup.add(s.i);
+    const risk = (v) => (v === "empty" ? "clear" : v);
+    for (let i = 0; i < seats.length; i += 39) {
+      assert.equal(
+        risk(lookup.impact(i)),
+        risk(audience(plan, seats, i, occupied, "occupied", eye).impact),
+        stage + " " + i,
+      );
+    }
+  }
+});
 const risk = (items, deck) => {
   const plan = makePlan(event(items, deck));
   return visibility(plan, makeSeats(plan)[115]);

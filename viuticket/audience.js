@@ -91,6 +91,7 @@ function intersects(p, origin, target) {
 }
 
 function audienceImpact(people, origin, plan) {
+  if (!people.length) return "empty";
   const aim = plan ? { x: 0, y: stageTargetHeight(plan), z: 0 } : stageTarget;
   const dx = aim.x - origin.x,
     dz = aim.z - origin.z;
@@ -130,6 +131,7 @@ function audienceImpact(people, origin, plan) {
   return partial ? "partial" : ahead ? "clear" : "empty";
 }
 
+const nearbySquared = 190;
 export function audience(plan, seats, focus, occupied, mode, eye) {
   const people = [];
   if (mode === "none") return { people, impact: "off" };
@@ -145,13 +147,84 @@ export function audience(plan, seats, focus, occupied, mode, eye) {
       z = seat.my ?? seat.z;
     const d2 = (x - origin.x) ** 2 + (z - origin.z) ** 2;
     // Mesmo recorte das cadeiras detalhadas da arena, inclusive com 250 mil lugares.
-    if (seats.length > 1000 && d2 > 190) continue;
+    if (seats.length > 1000 && d2 > nearbySquared) continue;
     if (mode !== "full" && !occupied(seat.i)) continue;
     people.push(
       spectator(seat.i, x, seat.y, z, seat.yaw ?? Math.atan2(x, z), d2),
     );
   }
   return { people, impact: audienceImpact(people, origin, plan) };
+}
+
+// Na busca, indexe o público uma vez por consulta. A malha completa só é
+// desenhada quando o cliente abre a vista 3D. O teste final é o da câmera.
+export function indexAudience(plan, seats, eye) {
+  const large = seats.length > 1000;
+  const cells = new Map(),
+    step = Math.ceil(Math.sqrt(nearbySquared));
+  const key = (x, z) => x + "," + z;
+  function add(i) {
+    const s = seats[i];
+    const id = large
+      ? key(Math.floor(s.mx / step), Math.floor(s.my / step))
+      : 0;
+    if (!cells.has(id)) cells.set(id, []);
+    cells.get(id).push(i);
+  }
+  const aim = plan ? { x: 0, y: stageTargetHeight(plan), z: 0 } : stageTarget;
+  const radius = plan?.samples
+    ? Math.max(...plan.samples.map((t) => Math.hypot(t.x, t.y)))
+    : plan
+      ? Math.max(plan.stageW, plan.stageH)
+      : stageWidth;
+  function impact(i) {
+    if (!cells.size) return "empty";
+    const seat = seats[i],
+      x = seat.mx ?? seat.x,
+      z = seat.my ?? seat.z;
+    const dx = aim.x - x,
+      dz = aim.z - z,
+      y = seat.y + eye;
+    const distance = Math.hypot(dx, dz),
+      minDistance = distance - radius;
+    const people = [];
+    function visit(cell) {
+      if (!cell) return;
+      for (const j of cell) {
+        if (i === j) continue;
+        const p = seats[j],
+          px = p.mx ?? p.x,
+          pz = p.my ?? p.z;
+        const u = px - x,
+          v = pz - z,
+          d2 = u * u + v * v;
+        if (large && d2 > nearbySquared) continue;
+        const dot = u * dx + v * dz;
+        if (dot <= 0 || dot >= distance * distance) continue;
+        // Limite conservador do feixe de raios. Inclua a largura dos ombros.
+        if (minDistance > 0) {
+          const t = Math.min(1, (Math.sqrt(d2) + 0.4) / minDistance);
+          if (Math.abs(dx * v - dz * u) > distance * (0.4 + radius * t))
+            continue;
+          if (
+            p.y + 1.51 < y + Math.min(0, aim.y - 0.65 - y) * t ||
+            p.y + 0.74 > y + Math.max(0, aim.y - y) * t
+          )
+            continue;
+        }
+        people.push(spectator(j, px, p.y, pz, p.yaw ?? Math.atan2(px, pz), d2));
+      }
+    }
+    if (!large) visit(cells.get(0));
+    else {
+      const a = Math.floor(x / step),
+        b = Math.floor(z / step);
+      for (let r = a - 1; r <= a + 1; r++)
+        for (let c = b - 1; c <= b + 1; c++) visit(cells.get(key(r, c)));
+    }
+    return audienceImpact(people, { x, y, z }, plan);
+  }
+  return { add, impact };
 }
 
 // Superfícies de seções elípticas, iluminadas por cima e pelo palco.

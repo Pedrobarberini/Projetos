@@ -47,6 +47,14 @@ As fotos ilustrativas são do Unsplash e estão incluídas no pacote da interfac
 3. Confirme como visitante ou com sua conta Google. No site conectado, o comprovante mostra o código de referência, o prazo e o tempo restante da reserva de 15 minutos. O servidor decide quando os lugares ficam livres.
 4. Abra **Meus ingressos** e selecione **Ver comprovante** para imprimir o resumo ou voltar ao mapa do evento. Reservas encerradas continuam no histórico. O comprovante não tem validade para entrada.
 
+### Sugestões personalizadas
+
+Em **Sugerir lugares**, filtre por setor ou compare todos os setores. Ajuste a altura ou use a preferência salva no perfil. Sem uma altura informada, a busca usa a câmera padrão de 1,23 m. A ocupação atual é a referência inicial. A opção **Simular lotação máxima** preenche as cadeiras da simulação, mantendo a disponibilidade real na escolha.
+
+A busca devolve até três alternativas sem repetir cadeiras. Considera primeiro a pior vista do grupo e depois o conjunto. Prioriza os lugares sem obstrução prevista, seguidos dos que têm visão parcial, centro encoberto ou bloqueio total pelos obstáculos da planta. Usa os mesmos pontos do palco e modelos de cabeças e ombros do 3D. Entre vistas semelhantes, favorece alinhamento com o palco, distância compatível com a largura e menor inclinação vertical. O preço é apresentado para comparação e não interfere na prioridade.
+
+Um grupo usa a altura informada em todas as cadeiras. Todas precisam estar livres na mesma fileira e no mesmo setor, sem atravessar corredores. Se restarem apenas opções com restrições, o painel informa os lugares e as causas estimadas. É possível conferir a vista de cada cadeira em 3D antes de aceitar. Ao conferir ou selecionar, a página consulta a disponibilidade novamente. Se houver mudanças, mostra novas alternativas. A aceitação preserva a modalidade de entrada dos assentos mantidos e só modifica o pedido local.
+
 ## Acessar reservas em outro dispositivo
 
 1. Selecione **Entrar** no cabeçalho ou na revisão do pedido e escolha **Entrar com o Google**. A seleção de lugares é mantida. Confira a conta indicada antes de confirmar a simulação.

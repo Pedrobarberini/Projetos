@@ -4,8 +4,8 @@ import "./events.css";
 import { startEvents } from "./events.js";
 import { html, money, dateLabel, hour, program, withArt } from "./display.js";
 import { ticketCents, initial } from "./functions/program.js";
+import { suggestionPanel } from "./suggestion-panel.js";
 import {
-  suggestSeats,
   review,
   summary,
   proof,
@@ -182,8 +182,10 @@ function cleanCart() {
   }
 }
 cleanCart();
+let suggestionSettings, updateSuggestions;
 const profileView = viewer(() => {
   if (plan && !$("#booking").hidden) render();
+  updateSuggestions?.();
 });
 function sightNote(i, markup = false) {
   const text = warnings[visibility(plan, seats[i])];
@@ -267,7 +269,7 @@ function render() {
       : remaining === 1
         ? "1 lugar livre"
         : remaining.toLocaleString("pt-BR") + " lugares livres";
-  $("#suggest").disabled = !ready || pending || !remaining;
+  $("#suggest").disabled = !ready || pending || !remaining || authLoading;
   $("#jumpToOrder").hidden = !cart.size;
   $("#jumpToOrder").textContent =
     "Ver pedido · " +
@@ -646,6 +648,7 @@ function modal(title, html) {
 }
 $("dialog").addEventListener("close", () => {
   if ($("dialog").open) return;
+  updateSuggestions = undefined;
   stopClock();
   if (api && !$("#booking").hidden && ready && !pending && $("[data-until]"))
     refresh();
@@ -657,58 +660,49 @@ function showOrder() {
 }
 $("#jumpToOrder").onclick = showOrder;
 $("#suggest").onclick = () => {
-  if (!ready || pending) return;
-  modal(
-    "Lugares juntos",
-    `
-    <p>Buscamos os lugares livres mais centrais da mesma fileira, sem corredor entre eles.</p>
-    <div class="suggest-fields">
-    <label>Setor<select id="zone">${sectors
-      .map(
-        (name, i) =>
-          `<option value="${i}" ${i === 1 ? "selected" : ""}>${name} · ${money(prices[i])}</option>`,
-      )
-      .join("")}</select></label>
-    <label>Quantidade<select id="quantity">${Array.from(
-      { length: maxSeats },
-      (_, i) => `<option ${i === 1 ? "selected" : ""}>${i + 1}</option>`,
-    ).join("")}</select></label></div>
-    <p role="status" id="suggestion"></p>
-    ${cart.size ? "<p>Ao aceitar, você substitui a seleção atual.</p>" : ""}
-    <button class="cta" id="acceptSuggestion">Selecionar no mapa</button>`,
-  );
-  function suggest() {
-    const zone = Number($("#zone").value);
-    const ids = suggestSeats(
-      seats,
-      zone,
-      Number($("#quantity").value),
-      unavailable,
-    );
-    $("#suggestion").textContent = ids.length
-      ? ids.map((i) => seats[i].id + sightNote(i)).join(", ") +
-        " · " +
-        money(prices[zone] * ids.length) +
-        " em inteiras"
-      : "Não há lugares juntos para essa quantidade. Tente outro setor ou escolha no mapa.";
-    $("#acceptSuggestion").disabled = !ids.length || !ready;
-    return ids;
-  }
-  $("#zone").onchange = $("#quantity").onchange = suggest;
-  suggest();
-  $("#acceptSuggestion").onclick = () => {
-    const ids = suggest();
-    if (!ids.length || !ready) return;
-    cart = new Map(ids.map((i) => [i, 1]));
-    focus = ids[0];
-    view = false;
-    angle = tilt = 0;
-    if (baseFrame().w > 48) reveal(ids[Math.floor(ids.length / 2)]);
-    else $("#reset").click();
-    $("dialog").close();
-    render();
-    showOrder();
+  if (!ready || pending || authLoading) return;
+  suggestionSettings ??= {
+    zone: -1,
+    count: cart.size || 1,
+    full: $("#audienceMode").value === "full",
   };
+  const settings = suggestionSettings;
+  const useMode = () => {
+    $("#audienceMode").value = settings.full ? "full" : "occupied";
+  };
+  updateSuggestions = suggestionPanel({
+    modal,
+    plan,
+    seats,
+    legacySeats,
+    profile: profileView,
+    prices,
+    sectors,
+    cart,
+    unavailable,
+    settings,
+    availability: () => (ready ? occupied : null),
+    refresh: async () => {
+      if (!api) return;
+      refreshing = null;
+      await refresh();
+    },
+    preview(i) {
+      useMode();
+      seeStage(i);
+    },
+    select(ids) {
+      useMode();
+      cart = new Map(ids.map((i) => [i, cart.get(i) ?? 1]));
+      focus = ids[0];
+      view = false;
+      angle = tilt = 0;
+      if (baseFrame().w > 48) reveal(ids[Math.floor(ids.length / 2)]);
+      else $("#reset").click();
+      render();
+      showOrder();
+    },
+  });
 };
 $("#help").onclick = () =>
   modal(
@@ -1221,6 +1215,7 @@ async function initialize() {
       if (!event) return;
       const { id: index, cover } = event;
       currentEvent = event;
+      suggestionSettings = undefined;
       sectors = event.sectors.map((s) => html(s.name));
       prices = event.sectors.map((s) => s.cents / 100);
       labels = [...sectors, "Selecionado", "Indisponível"];

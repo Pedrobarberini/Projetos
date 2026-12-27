@@ -110,9 +110,14 @@ function betweenSamples(samples, o, x, y, h, dh) {
   }
   return false;
 }
-export function visibility(plan, s, causes, eye = eyeHeight) {
+export function visibility(plan, s, causes, eye = eyeHeight, coverage) {
   if (!plan.obstacles?.length) return 0;
-  if (eye === eyeHeight && !causes && s.sightFor === plan.obstacles)
+  if (
+    eye === eyeHeight &&
+    !causes &&
+    !coverage &&
+    s.sightFor === plan.obstacles
+  )
     return s.sight;
   const x = s.mx,
     y = s.my,
@@ -159,6 +164,12 @@ export function visibility(plan, s, causes, eye = eyeHeight) {
     if (hits === all && !causes) break;
   }
   const result = hits === all ? 2 : hits || extra ? 1 : 0;
+  if (coverage) {
+    coverage.center = !!(hits & (1 << Math.floor(points.length / 2)));
+    let count = 0;
+    for (let mask = hits; mask; mask &= mask - 1) count++;
+    coverage.fraction = count / points.length;
+  }
   if (eye === eyeHeight) {
     s.sightFor = plan.obstacles;
     s.sight = result;

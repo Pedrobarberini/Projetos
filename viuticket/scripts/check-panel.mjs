@@ -305,6 +305,21 @@ export async function checkPanel(origin, manager, customer, arena) {
           $("#status").hidden,
       );
       assert.match($("#bookingTitle").textContent, /Teatro com planta/);
+      $("#suggest").click();
+      await wait(() => $(".recommendation"));
+      // O pilar fica junto ao palco em toda a Pista. A parede alta bloqueia
+      // o setor Superior por completo, então a Pista deve vir primeiro.
+      assert.match(
+        $(".recommendation").textContent,
+        /Pista.*\s+Visão parcial · Pilar 2/,
+      );
+      $("#zone").value = "1";
+      $("#zone").dispatchEvent(new window.Event("change"));
+      await wait(() => $(".recommendation"));
+      assert.match($("#bestMessage").textContent, /obstrução/);
+      assert.match($(".recommendation").textContent, /Parede 1/);
+      assert.ok(!$("#acceptSuggestion").disabled);
+      $("#close").click();
       assert.ok($("#plot polygon"));
       assert.equal($("#plot image"), null);
       $("#seatSearch").value = "L20";
@@ -424,6 +439,11 @@ export async function checkPanel(origin, manager, customer, arena) {
       );
       assert.equal(document.querySelectorAll("#plot circle").length, 0);
       assert.equal(document.querySelectorAll("#plot [data-block]").length, 4);
+      $("#suggest").click();
+      await wait(() => $(".recommendation"));
+      assert.equal(document.querySelectorAll(".recommendation").length, 3);
+      assert.match($("#searchInfo").textContent, /público próximo/);
+      $("#close").click();
       $("#sectorPicker").value = "2";
       $("#sectorPicker").dispatchEvent(new window.Event("change"));
       assert.ok($("#plot .seat"));

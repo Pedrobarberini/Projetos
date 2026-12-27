@@ -836,19 +836,144 @@ dialog h2 {
   gap: 12px;
 }
 .suggest-fields label {
-  flex: 1 0 auto;
+  min-width: 0;
+  flex: 1 1 96px;
   display: grid;
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
 }
+.suggest-fields label:first-child {
+  flex: 3 1 155px;
+}
 .suggest-fields select {
+  min-width: 0;
+  width: 100%;
   height: 44px;
 }
-#suggestion {
+#bestSeats > p {
+  line-height: 1.48;
+  margin: 10px 0 14px;
+}
+.suggest-prefs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-top: 6px;
+}
+.suggest-prefs label,
+.suggest-prefs summary {
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.suggest-prefs summary {
   color: var(--accent);
+  padding: 10px 0;
+}
+.suggest-prefs details[open] {
+  width: 100%;
+}
+.suggest-prefs .height-form {
+  margin: 0 0 8px;
+  padding: 12px;
+  background: var(--base);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.suggest-prefs label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+}
+#bestSeats input[type="radio"],
+#fullAudience {
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#bestMessage:empty {
+  display: none;
+}
+#bestSeats small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+}
+#suggestion {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.recommendation {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 11px 13px;
+  background: var(--base);
+}
+.recommendation:has(input:checked),
+.recommendation:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+}
+.recommendation > div {
+  flex: 1;
+  min-width: 0;
+}
+.rec-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 3px 8px;
+  flex-wrap: wrap;
   font-size: 15px;
+  margin-bottom: 2px;
+}
+.rec-title b {
+  font-size: 13px;
+}
+.rec-clear,
+.rec-risk {
   font-weight: 750;
+  margin-top: 3px;
+}
+.rec-clear {
+  color: var(--plateia-b);
+}
+.rec-risk {
+  color: var(--accent);
+}
+#checkView {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#checkView > * {
+  flex: 1 0 auto;
+  min-height: 40px;
+}
+#previewSuggestion {
+  font-size: 13px;
+  color: var(--accent);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+#previewSuggestion:hover {
+  background: var(--panel);
+}
+#suggestActions > * + * {
+  margin-top: 10px;
 }
 .pass {
   border: 1px solid var(--line);
